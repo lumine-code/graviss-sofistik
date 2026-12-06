@@ -29,17 +29,16 @@ function developmentEnvironment() {
   });
 }
 
-function developmentSession(name) {
+function developmentSession(databasePath) {
   const { SofistikSession } = require("../lib/sofistik-session");
-  const databasePath = path.resolve(__dirname, "..", ".dev", name);
   return new SofistikSession(databasePath, { environment: developmentEnvironment() });
 }
 
 function developmentIt(description, databaseName, body) {
-  const databasePath = path.resolve(__dirname, "..", ".dev", databaseName);
-  if (process.platform === "win32" && fs.existsSync(DLL_PATH) && fs.existsSync(databasePath)) {
-    it(description, body, 30000);
-  }
+  const fixtureDirectory = process.env.SOFISTIK_TEST_CDB_DIR;
+  if (process.platform !== "win32" || !fixtureDirectory || !fs.existsSync(DLL_PATH)) return;
+  const databasePath = path.resolve(fixtureDirectory, databaseName);
+  if (fs.existsSync(databasePath)) it(description, () => body(databasePath), 30000);
 }
 
 describe("graviss-sofistik package", () => {
@@ -112,8 +111,8 @@ describe("graviss-sofistik package", () => {
   developmentIt(
     "reads the development CDB through the installed 2026 interface",
     "main-1.cdb",
-    async () => {
-      const session = developmentSession("main-1.cdb");
+    async (databasePath) => {
+      const session = developmentSession(databasePath);
       try {
         const description = await session.describe();
         expect(description.capabilities.geometry).toEqual(
@@ -157,11 +156,11 @@ describe("graviss-sofistik package", () => {
   developmentIt(
     "reads PP from the native calculated shell list without selecting overlapping beams",
     "main-1.cdb",
-    async () => {
+    async (databasePath) => {
       const { SofistikSession: CurrentSession } = require("../lib/sofistik-session");
       const { SofistikEnvironment: CurrentEnvironment } = require("../lib/environment");
       const environment = new CurrentEnvironment();
-      const session = new CurrentSession(path.resolve(__dirname, "../.dev/main-1.cdb"), {
+      const session = new CurrentSession(databasePath, {
         environment: {
           resolve: (filePath) =>
             environment.resolve(filePath, {
@@ -210,8 +209,8 @@ describe("graviss-sofistik package", () => {
     },
   );
 
-  developmentIt("reads what the development CDB was solved for, in SI", "main-1.cdb", async () => {
-    const session = developmentSession("main-1.cdb");
+  developmentIt("reads the solved CDB in SI", "main-1.cdb", async (databasePath) => {
+    const session = developmentSession(databasePath);
     try {
       await session.describe();
       const geometry = await session.getGeometry();
@@ -296,8 +295,8 @@ describe("graviss-sofistik package", () => {
   developmentIt(
     "reads a trussed model whose every section is welded from plates",
     "main-3.cdb",
-    async () => {
-      const session = developmentSession("main-3.cdb");
+    async (databasePath) => {
+      const session = developmentSession(databasePath);
       try {
         await session.describe();
         const geometry = await session.getGeometry();
@@ -377,8 +376,8 @@ describe("graviss-sofistik package", () => {
   developmentIt(
     "keeps the seventh beam degree of freedom and its unit-warping section data",
     "main-4.cdb",
-    async () => {
-      const session = developmentSession("main-4.cdb");
+    async (databasePath) => {
+      const session = developmentSession(databasePath);
       try {
         await session.describe();
         const geometry = await session.getGeometry();
@@ -414,8 +413,8 @@ describe("graviss-sofistik package", () => {
   developmentIt(
     "reads solid PROF contours, their generated openings and force-only load cases",
     "main-5.cdb",
-    async () => {
-      const session = developmentSession("main-5.cdb");
+    async (databasePath) => {
+      const session = developmentSession(databasePath);
       const polygonArea = (points) =>
         Math.abs(
           points.reduce((sum, [y, z], index) => {
@@ -460,8 +459,8 @@ describe("graviss-sofistik package", () => {
   developmentIt(
     "excludes inactive groups and their couplings in each analysed system",
     "main-5.cdb",
-    async () => {
-      const session = developmentSession("main-5.cdb");
+    async (databasePath) => {
+      const session = developmentSession(databasePath);
       try {
         await session.describe();
         const geometry = await session.getGeometry();

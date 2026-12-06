@@ -33,7 +33,7 @@ Database sessions use `SofistikContextResolver` from `@lumine-code/sofistik-cont
 
 Geometry projection is separated into nodes, element topology, local frames, sections and filters; result projection separates load-case selection, nodal fields, beam deformations and member diagrams. The [SOFiSTiK result catalogue](docs/sofistik-results.md) records the implemented DATEN families, quantity mappings, units, missing-data rules and result domains that need separate interpretation. Positive forces and moments follow the local right-handed axes on the positive section face, as defined in the SOFiSTiK STAR2 manual, section 2.2. CDB layout decoding, native ownership, identifier encodings, bit fields, group arithmetic and quantity conversion belong to `@lumine-code/sofistik-reader` and are consumed through its public API.
 
-`npm run test:node` runs the pure projection and session suites on every supported platform. `npm test` also exercises package activation and adjacent-file context in Lumine. Development CDB fixtures under ignored `.dev/` enable native integration checks when the matching SOFiSTiK interface is installed.
+`npm run test:node` runs the pure projection and session suites on every supported platform. `npm test` also exercises package activation and adjacent-file context in Lumine. Set `SOFISTIK_TEST_CDB_DIR` to the directory containing the private CDB test models to enable the optional native checks on Windows with the educational SOFiSTiK 2026 interface.
 
 ## Contributing
 
