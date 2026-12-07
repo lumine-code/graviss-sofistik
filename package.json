@@ -60,7 +60,7 @@
     "prettier": "^3.10.1"
   },
   "allowScripts": {
-    "github:lumine-code/sofistik-reader#3491bbcade8cc43c243897e525654623089ebf0a": true
+    "github:lumine-code/sofistik-reader#2477b9364f25bfa5e731395f5a8da7646dedfe08": true
   },
   "specPackages": [
     "graviss"
