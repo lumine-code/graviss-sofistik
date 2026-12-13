@@ -97,14 +97,16 @@ describe("Graviss SOFiSTiK adjacent file context", () => {
     expect(mainModule.environment.resolve(databasePath).version).toBe("2024");
   });
 
-  it("does not inherit a parent definition when a nested view has none", async () => {
+  it("selects the newest installation when a nested view has only a parent definition", async () => {
     const projectPath = path.join(temporaryRoot, "project");
     const viewDirectory = path.join(projectPath, "views");
     const installationRoot = path.join(temporaryRoot, "installed");
-    const installPath = path.join(installationRoot, "2026", "SOFiSTiK 2026");
     fs.mkdirSync(viewDirectory, { recursive: true });
-    fs.mkdirSync(installPath, { recursive: true });
-    fs.writeFileSync(path.join(installPath, "wps.exe"), "");
+    for (const version of ["2026", "2027"]) {
+      const installPath = path.join(installationRoot, version, `SOFiSTiK ${version}`);
+      fs.mkdirSync(installPath, { recursive: true });
+      fs.writeFileSync(path.join(installPath, "wps.exe"), "");
+    }
     fs.writeFileSync(
       path.join(projectPath, "sofistik.def"),
       "SOF_VERSION=2024\nSOF_EDITION=educational\n",
@@ -118,7 +120,7 @@ describe("Graviss SOFiSTiK adjacent file context", () => {
       viewDocument: { getData: () => ({ title: "Nested Model" }) },
     });
     const selected = await session.resolveEnvironment();
-    expect(selected.version).toBe("2026");
+    expect(selected.version).toBe("2027");
     expect(selected.edition).toBe("professional");
   });
 });

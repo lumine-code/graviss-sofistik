@@ -1,42 +1,29 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { INSTALLATION_ROOT, cdbInterfacePath } = require("@lumine-code/sofistik-context");
 
 // The development databases are read through the installed interface. They are
 // local integration fixtures rather than package assets, so register each test
 // only when its own database and the matching interface are present.
-const ENVIRONMENT_ROOT = "C:\\Program Files\\SOFiSTiK";
-const DLL_PATH = path.join(
-  ENVIRONMENT_ROOT,
-  "2026",
-  "SOFiSTiK 2026",
-  "interfaces",
-  "64bit",
-  "sof_cdb_w_edu-2026.dll",
-);
+const VERSION = process.env.SOFISTIK_TEST_VERSION || "2026";
+const EDITION = "educational";
+const DLL_PATH = cdbInterfacePath(INSTALLATION_ROOT, VERSION, EDITION);
 
-function developmentEnvironment() {
+function developmentSession(databasePath) {
+  const { SofistikSession } = require("../lib/sofistik-session");
   const { SofistikEnvironment } = require("../lib/environment");
-  return new SofistikEnvironment({
-    resolver: {
-      resolve: () => ({
-        version: "2026",
-        edition: "educational",
-        root: ENVIRONMENT_ROOT,
-        installPath: path.join(ENVIRONMENT_ROOT, "2026", "SOFiSTiK 2026"),
-        installed: true,
-      }),
+  const environment = new SofistikEnvironment();
+  return new SofistikSession(databasePath, {
+    environment: {
+      resolve: (filePath) => environment.resolve(filePath, { version: VERSION, edition: EDITION }),
     },
   });
 }
 
-function developmentSession(databasePath) {
-  const { SofistikSession } = require("../lib/sofistik-session");
-  return new SofistikSession(databasePath, { environment: developmentEnvironment() });
-}
-
 function developmentIt(description, databaseName, body) {
   const fixtureDirectory = process.env.SOFISTIK_TEST_CDB_DIR;
-  if (process.platform !== "win32" || !fixtureDirectory || !fs.existsSync(DLL_PATH)) return;
+  if (process.platform !== "win32" || !fixtureDirectory) return;
+  if (!process.env.SOFISTIK_TEST_VERSION && !fs.existsSync(DLL_PATH)) return;
   const databasePath = path.resolve(fixtureDirectory, databaseName);
   if (fs.existsSync(databasePath)) it(description, () => body(databasePath), 30000);
 }
@@ -109,12 +96,13 @@ describe("graviss-sofistik package", () => {
   });
 
   developmentIt(
-    "reads the development CDB through the installed 2026 interface",
+    `reads the development CDB through the installed ${VERSION} interface`,
     "main-1.cdb",
     async (databasePath) => {
       const session = developmentSession(databasePath);
       try {
         const description = await session.describe();
+        expect(description.model.source).toBe(`SOFiSTiK ${VERSION} ${EDITION} - ${databasePath}`);
         expect(description.capabilities.geometry).toEqual(
           jasmine.objectContaining({ sections: true, localAxes: true }),
         );
@@ -157,18 +145,7 @@ describe("graviss-sofistik package", () => {
     "reads PP from the native calculated shell list without selecting overlapping beams",
     "main-1.cdb",
     async (databasePath) => {
-      const { SofistikSession: CurrentSession } = require("../lib/sofistik-session");
-      const { SofistikEnvironment: CurrentEnvironment } = require("../lib/environment");
-      const environment = new CurrentEnvironment();
-      const session = new CurrentSession(databasePath, {
-        environment: {
-          resolve: (filePath) =>
-            environment.resolve(filePath, {
-              version: "2026",
-              edition: "educational",
-            }),
-        },
-      });
+      const session = developmentSession(databasePath);
       try {
         await session.describe();
         const database = await session.getDatabase();
