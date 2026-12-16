@@ -48,7 +48,7 @@
   },
   "dependencies": {
     "@lumine-code/sofistik-context": "github:lumine-code/sofistik-context#4e224d39cbb185b135d3bfa575b6d9638740f4c4",
-    "@lumine-code/sofistik-reader": "github:lumine-code/sofistik-reader#4b3e2d271a8c41854bd299da33f157ea1b57583a"
+    "@lumine-code/sofistik-reader": "github:lumine-code/sofistik-reader#acb05f6f3fb0015d1e8c6297821ad0cd36573d97"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -60,7 +60,7 @@
     "prettier": "^3.10.1"
   },
   "allowScripts": {
-    "github:lumine-code/sofistik-reader#4b3e2d271a8c41854bd299da33f157ea1b57583a": true
+    "github:lumine-code/sofistik-reader#acb05f6f3fb0015d1e8c6297821ad0cd36573d97": true
   },
   "specPackages": [
     "graviss"
