@@ -32,9 +32,9 @@ module.exports = [
     },
   },
   {
-    files: ["eslint.config.js", "spec/**"],
+    files: ["eslint.config.js", "test/**"],
     languageOptions: {
-      globals: { ...globals.jasmine, conditionPromise: "readonly" },
+      globals: { conditionPromise: "readonly" },
     },
     rules: {
       "n/no-unpublished-require": "off",

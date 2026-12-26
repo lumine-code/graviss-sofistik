@@ -1,6 +1,9 @@
-const { readLoadCases } = require("../lib/results/load-cases");
-const { readBeamStations } = require("../lib/results/beam-stations");
-const { readMemberDiagram } = require("../lib/results/member-diagram");
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { isDeepStrictEqual } = require("node:util");
+const { readLoadCases } = require("../../lib/results/load-cases");
+const { readBeamStations } = require("../../lib/results/beam-stations");
+const { readMemberDiagram } = require("../../lib/results/member-diagram");
 
 describe("SOFiSTiK results", () => {
   it("lists solved static cases and eigenmode records, not load definitions", async () => {
@@ -48,7 +51,7 @@ describe("SOFiSTiK results", () => {
       },
     };
 
-    expect(await readLoadCases(database)).toEqual([
+    assert.deepEqual(await readLoadCases(database), [
       {
         id: 101,
         title: "self-weight",
@@ -67,7 +70,7 @@ describe("SOFiSTiK results", () => {
     ]);
     // LC 321 exists as a load definition but was never solved, so it costs no
     // record read and cannot appear as an empty choice in Results.
-    expect(reads).toEqual([
+    assert.deepEqual(reads, [
       ["loadCase", 101],
       ["loadCase", 10101],
     ]);
@@ -84,7 +87,7 @@ describe("solved superpositions", () => {
         superposition: { count: 1, columns: { kind: Int32Array.of(2), rtex: ["Envelope"] } },
       }),
     };
-    expect(await readLoadCases(database)).toEqual([
+    assert.deepEqual(await readLoadCases(database), [
       { id: 201, title: "Envelope", kind: "superposition", hasResults: true },
     ]);
   });
@@ -102,7 +105,10 @@ describe("solved superpositions", () => {
         columns: { kind: Int32Array.of(0), rtex: [`Case ${number}`] },
       }),
     };
-    expect((await readLoadCases(database)).map(({ id }) => id)).toEqual([101, 201, 301]);
+    assert.deepEqual(
+      (await readLoadCases(database)).map(({ id }) => id),
+      [101, 201, 301],
+    );
   });
 });
 
@@ -139,45 +145,54 @@ describe("beam internal force stations", () => {
 
   const elementIdOf = (number) => (number > 0 ? `beam-${number}` : null);
 
-  it("maps short and complete records to six signed SI components and preserves force jumps", async () => {
+  it("maps short and complete records to six signed SI components and preserves force jumps", async (t) => {
     const read = forceRead();
     const database = {
-      read: jasmine
-        .createSpy("read")
-        .and.callFake(async (name) => (name === "beamForces" ? read : { count: 0, columns: {} })),
+      read: t.mock.fn(async (name) => (name === "beamForces" ? read : { count: 0, columns: {} })),
     };
     const result = await readMemberDiagram(database, 302, elementIdOf);
-    expect(database.read).toHaveBeenCalledWith("beamForces", 302, {
-      decodePolicy: "variable-tail",
-      includeEnvelope: false,
-    });
-    expect(result.components.map(({ id }) => id)).toEqual([
-      "N",
-      "Vy",
-      "Vz",
-      "Mt",
-      "My",
-      "Mz",
-      "Mb",
-      "Mt1",
-      "Mt2",
-      "Mt3",
-      "ux",
-      "uy",
-      "uz",
-      "phix",
-      "phiy",
-      "phiz",
-      "phiw",
-      "pa",
-      "pt",
-      "pty",
-      "ptz",
-      "thrust:y",
-      "thrust:z",
-      "thrust:total",
-    ]);
-    expect(result.elements).toEqual([
+    assert.ok(
+      database.read.mock.calls.some((call) =>
+        isDeepStrictEqual(call.arguments, [
+          "beamForces",
+          302,
+          {
+            decodePolicy: "variable-tail",
+            includeEnvelope: false,
+          },
+        ]),
+      ),
+    );
+    assert.deepEqual(
+      result.components.map(({ id }) => id),
+      [
+        "N",
+        "Vy",
+        "Vz",
+        "Mt",
+        "My",
+        "Mz",
+        "Mb",
+        "Mt1",
+        "Mt2",
+        "Mt3",
+        "ux",
+        "uy",
+        "uz",
+        "phix",
+        "phiy",
+        "phiz",
+        "phiw",
+        "pa",
+        "pt",
+        "pty",
+        "ptz",
+        "thrust:y",
+        "thrust:z",
+        "thrust:total",
+      ],
+    );
+    assert.deepEqual(result.elements, [
       {
         id: "beam-12",
         stations: [
@@ -222,7 +237,7 @@ describe("beam internal force stations", () => {
         ],
       },
     ]);
-    expect(read.columns.ux).toBeUndefined();
+    assert.equal(read.columns.ux, undefined);
   });
 
   it("sorts stations independently within each member without merging duplicate abscissae", async () => {
@@ -234,9 +249,18 @@ describe("beam internal force stations", () => {
       302,
       elementIdOf,
     );
-    expect(result.elements.map(({ id }) => id)).toEqual(["beam-12", "beam-13"]);
-    expect(result.elements[0].stations.map(({ x }) => x)).toEqual([2, 2, 4]);
-    expect(result.elements[0].stations.map(({ values }) => values[4])).toEqual([4000, 0, 0]);
+    assert.deepEqual(
+      result.elements.map(({ id }) => id),
+      ["beam-12", "beam-13"],
+    );
+    assert.deepEqual(
+      result.elements[0].stations.map(({ x }) => x),
+      [2, 2, 4],
+    );
+    assert.deepEqual(
+      result.elements[0].stations.map(({ values }) => values[4]),
+      [4000, 0, 0],
+    );
   });
 
   it("converts the abscissa using its own quantity metadata", async () => {
@@ -247,7 +271,7 @@ describe("beam internal force stations", () => {
       302,
       elementIdOf,
     );
-    expect(result.elements[0].stations.at(-1).x).toBe(4);
+    assert.equal(result.elements[0].stations.at(-1).x, 4);
   });
 
   it("returns an empty field for a case without beam records", async () => {
@@ -256,68 +280,74 @@ describe("beam internal force stations", () => {
       302,
       elementIdOf,
     );
-    expect(result.components.map(({ id }) => id)).toEqual([
-      "N",
-      "Vy",
-      "Vz",
-      "Mt",
-      "My",
-      "Mz",
-      "Mb",
-      "Mt1",
-      "Mt2",
-      "Mt3",
-      "ux",
-      "uy",
-      "uz",
-      "phix",
-      "phiy",
-      "phiz",
-      "phiw",
-      "pa",
-      "pt",
-      "pty",
-      "ptz",
-      "thrust:y",
-      "thrust:z",
-      "thrust:total",
-    ]);
-    expect(result.elements).toEqual([]);
+    assert.deepEqual(
+      result.components.map(({ id }) => id),
+      [
+        "N",
+        "Vy",
+        "Vz",
+        "Mt",
+        "My",
+        "Mz",
+        "Mb",
+        "Mt1",
+        "Mt2",
+        "Mt3",
+        "ux",
+        "uy",
+        "uz",
+        "phix",
+        "phiy",
+        "phiz",
+        "phiw",
+        "pa",
+        "pt",
+        "pty",
+        "ptz",
+        "thrust:y",
+        "thrust:z",
+        "thrust:total",
+      ],
+    );
+    assert.deepEqual(result.elements, []);
   });
 
   for (const name of ["x", "n", "vy", "vz", "mt", "my", "mz"]) {
     it(`refuses a missing mandatory ${name} field instead of returning zero`, async () => {
       const read = forceRead();
       delete read.columns[name];
-      await expectAsync(
+      await assert.rejects(
         readMemberDiagram(
           { read: async (name) => (name === "beamForces" ? read : { count: 0, columns: {} }) },
           302,
           elementIdOf,
         ),
-      ).toBeRejectedWithError(new RegExp(`complete ${name} column`));
+        (err) => err instanceof Error && new RegExp(`complete ${name} column`).test(err.message),
+      );
     });
   }
 
   it("refuses non-finite forces and unknown units", async () => {
     const read = forceRead();
     read.columns.my[1] = NaN;
-    await expectAsync(
+    await assert.rejects(
       readMemberDiagram(
         { read: async (name) => (name === "beamForces" ? read : { count: 0, columns: {} }) },
         302,
         elementIdOf,
       ),
-    ).toBeRejectedWithError(/non-finite/);
+      (error) => error instanceof Error && /non-finite/.test(error.message),
+    );
     read.columns.my[1] = 0;
     read.fields.find(({ name }) => name === "my").unit = 99999;
-    await expectAsync(
+    await assert.rejects(
       readMemberDiagram(
         { read: async (name) => (name === "beamForces" ? read : { count: 0, columns: {} }) },
         302,
         elementIdOf,
       ),
-    ).toBeRejectedWithError(/No SI conversion/);
+      (error) => error instanceof Error && /No SI conversion/.test(error.message),
+    );
   });
 });
 
@@ -333,7 +363,7 @@ describe("beam deformation stations", () => {
         },
       }),
     };
-    expect(await readBeamStations(database, 302, (number) => `beam:${number}`)).toEqual([]);
+    assert.deepEqual(await readBeamStations(database, 302, (number) => `beam:${number}`), []);
   });
 
   it("keeps stored zero deformations and omits missing deformations when forms are mixed", async () => {
@@ -358,10 +388,10 @@ describe("beam deformation stations", () => {
       }),
     };
     const result = await readBeamStations(database, 302, (number) => `beam:${number}`);
-    expect(result.length).toBe(1);
-    expect(result[0].id).toBe("beam:110002");
-    expect(result[0].stations.length).toBe(2);
-    expect(result[0].stations[0].u).toEqual([0, 0, 0]);
-    expect(result[0].stations[1].u).toEqual([0, 1, 0]);
+    assert.equal(result.length, 1);
+    assert.equal(result[0].id, "beam:110002");
+    assert.equal(result[0].stations.length, 2);
+    assert.deepEqual(result[0].stations[0].u, [0, 0, 0]);
+    assert.deepEqual(result[0].stations[1].u, [0, 1, 0]);
   });
 });

@@ -20,18 +20,19 @@
   "files": [
     "lib",
     "docs",
-    "spec"
+    "test"
   ],
   "engines": {
     "lumine": "^1.0.0",
     "node": ">=24"
   },
   "scripts": {
-    "test": "lumine --test spec",
+    "test": "npm run test:unit && npm run test:integration",
+    "test:unit": "node --test \"test/unit/**/*.test.js\"",
+    "test:integration": "lumine --test test/integration",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "test:node": "jasmine --config=spec/support/jasmine.node.json"
+    "format:check": "prettier --check ."
   },
   "providedServices": {
     "graviss.source": {
@@ -56,7 +57,6 @@
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-n": "^18.6.0",
     "globals": "^17.15.0",
-    "jasmine": "^7.1.0",
     "prettier": "^3.10.1"
   },
   "allowScripts": {

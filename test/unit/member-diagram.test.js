@@ -1,6 +1,8 @@
-const { readMemberDiagram } = require("../lib/results/member-diagram");
-const { fieldsOf, MemberSeries } = require("../lib/results/member-series");
-const { quantity } = require("../lib/results/member-quantities");
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { readMemberDiagram } = require("../../lib/results/member-diagram");
+const { fieldsOf, MemberSeries } = require("../../lib/results/member-series");
+const { quantity } = require("../../lib/results/member-quantities");
 
 const empty = () => ({ count: 0, columns: {} });
 const elementIdOf = (number) => (number > 0 ? `beam-${number}` : null);
@@ -11,7 +13,7 @@ function databaseOf(records) {
 
 function field(result, id, element = "beam-12") {
   const index = result.components.findIndex((component) => component.id === id);
-  expect(index).toBeGreaterThanOrEqual(0);
+  assert.ok(index >= 0);
   return result.elements
     .find((entry) => entry.id === element)
     .stations.map((station) => station.values[index]);
@@ -56,7 +58,7 @@ function forces() {
 
 describe("member quantity projection", () => {
   it("refuses influence coefficients instead of relabelling them as engineering deformations", async () => {
-    await expectAsync(
+    await assert.rejects(
       readMemberDiagram(
         databaseOf({
           loadCase: { count: 1, columns: { kind: Int32Array.of(3) } },
@@ -65,26 +67,29 @@ describe("member quantity projection", () => {
         1,
         elementIdOf,
       ),
-    ).toBeRejectedWithError(/influence coefficients/);
+      (error) => error instanceof Error && /influence coefficients/.test(error.message),
+    );
   });
   it("maps torsion decomposition, warping, deformations and bedding with their own dimensions", async () => {
     const result = await readMemberDiagram(databaseOf({ beamForces: forces() }), 1, elementIdOf);
-    expect(field(result, "Mt1")).toEqual([6000, 6000]);
-    expect(field(result, "Mb")).toEqual([-2000, 4000]);
-    expect(field(result, "uy")).toEqual([0, 0.5]);
-    expect(field(result, "phiy")).toEqual([0, -0.25]);
-    expect(field(result, "phiw")).toEqual([0, 0.25]);
-    expect(field(result, "pa")).toEqual([0, 3000]);
-    expect(field(result, "pt")).toEqual([0, 5000]);
-    expect(field(result, "pty")).toEqual([0, 3000]);
-    expect(field(result, "ptz")).toEqual([0, 4000]);
-    expect(result.components.find(({ id }) => id === "Mb")).toEqual(
-      jasmine.objectContaining({ unit: "N·m²", displayUnit: "kN·m²", displayFactor: 0.001 }),
+    assert.deepEqual(field(result, "Mt1"), [6000, 6000]);
+    assert.deepEqual(field(result, "Mb"), [-2000, 4000]);
+    assert.deepEqual(field(result, "uy"), [0, 0.5]);
+    assert.deepEqual(field(result, "phiy"), [0, -0.25]);
+    assert.deepEqual(field(result, "phiw"), [0, 0.25]);
+    assert.deepEqual(field(result, "pa"), [0, 3000]);
+    assert.deepEqual(field(result, "pt"), [0, 5000]);
+    assert.deepEqual(field(result, "pty"), [0, 3000]);
+    assert.deepEqual(field(result, "ptz"), [0, 4000]);
+    assert.partialDeepStrictEqual(
+      result.components.find(({ id }) => id === "Mb"),
+      { unit: "N·m²", displayUnit: "kN·m²", displayFactor: 0.001 },
     );
-    expect(result.components.find(({ id }) => id === "uy")).toEqual(
-      jasmine.objectContaining({ unit: "m", displayUnit: "mm", displayFactor: 1000, plane: "y" }),
+    assert.partialDeepStrictEqual(
+      result.components.find(({ id }) => id === "uy"),
+      { unit: "m", displayUnit: "mm", displayFactor: 1000, plane: "y" },
     );
-    expect(result.components.find(({ id }) => id === "Mz").directionSign).toBe(-1);
+    assert.equal(result.components.find(({ id }) => id === "Mz").directionSign, -1);
   });
 
   it("distinguishes missing optional tails from actual stored zeros row by row", async () => {
@@ -107,10 +112,10 @@ describe("member quantity projection", () => {
     read.provenance = [{ length: 40, partial: { dropped } }, { length: 88 }];
     read.columns.ux[1] = 0;
     const result = await readMemberDiagram(databaseOf({ beamForces: read }), 1, elementIdOf);
-    expect(field(result, "ux")).toEqual([null, 0]);
-    expect(field(result, "Mt1")).toEqual([null, 6000]);
-    expect(field(result, "Mt2")).toEqual([3000, 3000]);
-    expect(field(result, "pt")).toEqual([null, 5000]);
+    assert.deepEqual(field(result, "ux"), [null, 0]);
+    assert.deepEqual(field(result, "Mt1"), [null, 6000]);
+    assert.deepEqual(field(result, "Mt2"), [3000, 3000]);
+    assert.deepEqual(field(result, "pt"), [null, 5000]);
   });
 
   it("keeps total and beam-only forces distinct", async () => {
@@ -121,8 +126,8 @@ describe("member quantity projection", () => {
       1,
       elementIdOf,
     );
-    expect(field(result, "N")).toEqual([-5000, -5000]);
-    expect(field(result, "beamOnly:N")).toEqual([-3000, -3000]);
+    assert.deepEqual(field(result, "N"), [-5000, -5000]);
+    assert.deepEqual(field(result, "beamOnly:N"), [-3000, -3000]);
   });
 
   it("exposes enhanced nodal-section modes separately when their documented tail exists", async () => {
@@ -131,10 +136,10 @@ describe("member quantity projection", () => {
     read.columns.beta_y = Float32Array.of(0.125, 0.25);
     read.fields.push({ name: "alph_x", unit: 1003 }, { name: "beta_y", unit: 1004 });
     const result = await readMemberDiagram(databaseOf({ beamForces: read }), 1, elementIdOf);
-    expect(field(result, "eas:alph_x")).toEqual([0.25, 0.5]);
-    expect(field(result, "eas:beta_y")).toEqual([0.125, 0.25]);
-    expect(field(result, "ux")).toEqual([0, 0.25]);
-    expect(result.components.find(({ id }) => id === "eas:beta_y").unit).toBe("rad");
+    assert.deepEqual(field(result, "eas:alph_x"), [0.25, 0.5]);
+    assert.deepEqual(field(result, "eas:beta_y"), [0.125, 0.25]);
+    assert.deepEqual(field(result, "ux"), [0, 0.25]);
+    assert.equal(result.components.find(({ id }) => id === "eas:beta_y").unit, "rad");
   });
 
   it("qualifies stress curves by material and preserves their separate station grids", async () => {
@@ -158,10 +163,13 @@ describe("member quantity projection", () => {
       1,
       elementIdOf,
     );
-    expect(result.elements[0].stations.map(({ x }) => x)).toEqual([0, 1, 3, 4]);
-    expect(field(result, "N")).toEqual([-5000, -5000, -5000, -5000]);
-    expect(field(result, "stress:material:1:sigc")).toEqual([-1e6, -1.25e6, -1.75e6, -2e6]);
-    expect(field(result, "stress:material:2:sigc")).toEqual([null, -5e6, -7e6, null]);
+    assert.deepEqual(
+      result.elements[0].stations.map(({ x }) => x),
+      [0, 1, 3, 4],
+    );
+    assert.deepEqual(field(result, "N"), [-5000, -5000, -5000, -5000]);
+    assert.deepEqual(field(result, "stress:material:1:sigc"), [-1e6, -1.25e6, -1.75e6, -2e6]);
+    assert.deepEqual(field(result, "stress:material:2:sigc"), [null, -5e6, -7e6, null]);
   });
 
   it("maps nonlinear hinges as point samples with force and deformation units", async () => {
@@ -195,12 +203,13 @@ describe("member quantity projection", () => {
       1,
       elementIdOf,
     );
-    expect(field(result, "hinge:My:reaction")).toEqual([-2000, 3000]);
-    expect(field(result, "hinge:My:total")).toEqual([0.5, -0.5]);
-    expect(field(result, "hinge:My:plasticNegative")).toEqual([-0.25, -0.125]);
-    expect(field(result, "hinge:My:performance0")).toEqual([0.5, 0.25]);
-    expect(result.components.find(({ id }) => id === "hinge:My:reaction")).toEqual(
-      jasmine.objectContaining({ interpolation: "point", unit: "N·m" }),
+    assert.deepEqual(field(result, "hinge:My:reaction"), [-2000, 3000]);
+    assert.deepEqual(field(result, "hinge:My:total"), [0.5, -0.5]);
+    assert.deepEqual(field(result, "hinge:My:plasticNegative"), [-0.25, -0.125]);
+    assert.deepEqual(field(result, "hinge:My:performance0"), [0.5, 0.25]);
+    assert.partialDeepStrictEqual(
+      result.components.find(({ id }) => id === "hinge:My:reaction"),
+      { interpolation: "point", unit: "N·m" },
     );
   });
 
@@ -208,9 +217,12 @@ describe("member quantity projection", () => {
     const read = forces();
     read.columns.n = Float32Array.of(-5, 5);
     const result = await readMemberDiagram(databaseOf({ beamForces: read }), 1, elementIdOf);
-    expect(result.elements[0].stations.map(({ x }) => x)).toEqual([0, 2, 4]);
-    expect(field(result, "thrust:y")).toEqual([0.2, null, -0.2]);
-    expect(field(result, "N")).toEqual([-5000, 0, 5000]);
+    assert.deepEqual(
+      result.elements[0].stations.map(({ x }) => x),
+      [0, 2, 4],
+    );
+    assert.deepEqual(field(result, "thrust:y"), [0.2, null, -0.2]);
+    assert.deepEqual(field(result, "N"), [-5000, 0, 5000]);
   });
 
   it("distinguishes elastic-centre and reference-axis thrust using stored section offsets", async () => {
@@ -229,10 +241,10 @@ describe("member quantity projection", () => {
       1,
       elementIdOf,
     );
-    expect(field(result, "thrust:y")).toEqual([0.2, 0.2]);
-    expect(field(result, "thrustAxis:y")).toEqual([0.7, 0.7]);
-    expect(field(result, "thrustAxis:z")).toEqual([0.65, -0.15000000000000002]);
-    expect(field(result, "section:e0")).toEqual([0.125, 0.25]);
+    assert.deepEqual(field(result, "thrust:y"), [0.2, 0.2]);
+    assert.deepEqual(field(result, "thrustAxis:y"), [0.7, 0.7]);
+    assert.deepEqual(field(result, "thrustAxis:z"), [0.65, -0.15000000000000002]);
+    assert.deepEqual(field(result, "section:e0"), [0.125, 0.25]);
   });
 
   it("converts explicit stiffness and curvature units and implicit crack-width units", async () => {
@@ -256,11 +268,11 @@ describe("member quantity projection", () => {
       },
     };
     const result = await readMemberDiagram(databaseOf({ beamStiffness: section }), 1, elementIdOf);
-    expect(field(result, "section:ea")).toEqual([2e6]);
-    expect(field(result, "section:eiy")).toEqual([30000]);
-    expect(field(result, "section:gkpy")).toEqual([0.25]);
-    expect(field(result, "section:ccw")).toEqual([0.125]);
-    expect(field(result, "section:e0")).toEqual([0.5]);
+    assert.deepEqual(field(result, "section:ea"), [2e6]);
+    assert.deepEqual(field(result, "section:eiy"), [30000]);
+    assert.deepEqual(field(result, "section:gkpy"), [0.25]);
+    assert.deepEqual(field(result, "section:ccw"), [0.125]);
+    assert.deepEqual(field(result, "section:e0"), [0.5]);
   });
 
   it("omits explicitly unavailable families but propagates decoder failures", async () => {
@@ -273,10 +285,11 @@ describe("member quantity projection", () => {
         return name === "beamForces" ? forces() : empty();
       },
     };
-    expect((await readMemberDiagram(database, 1, elementIdOf)).elements.length).toBe(1);
+    assert.equal((await readMemberDiagram(database, 1, elementIdOf)).elements.length, 1);
     delete unavailable.code;
-    await expectAsync(readMemberDiagram(database, 1, elementIdOf)).toBeRejectedWithError(
-      "No record in this release",
+    await assert.rejects(
+      readMemberDiagram(database, 1, elementIdOf),
+      (error) => error instanceof Error && error.message === "No record in this release",
     );
   });
 
@@ -285,7 +298,10 @@ describe("member quantity projection", () => {
     read.columns.nr = Int32Array.of(-13, 13);
     read.columns.element = Int32Array.of(12, 13);
     const result = await readMemberDiagram(databaseOf({ beamForces: read }), 1, elementIdOf);
-    expect(result.elements.map(({ id }) => id)).toEqual(["beam-13"]);
+    assert.deepEqual(
+      result.elements.map(({ id }) => id),
+      ["beam-13"],
+    );
   });
 });
 
@@ -303,8 +319,8 @@ describe("member station grid merging", () => {
       series.add("beam-12", x, a, value);
     series.add("beam-12", 1, b, 7);
     const result = series.result();
-    expect(field(result, "a")).toEqual([0, 1, 2, -2, 0]);
-    expect(field(result, "b")).toEqual([null, 7, null, null, null]);
+    assert.deepEqual(field(result, "a"), [0, 1, 2, -2, 0]);
+    assert.deepEqual(field(result, "b"), [null, 7, null, null, null]);
   });
 
   it("never interpolates through a missing record or between point samples", () => {
@@ -323,15 +339,18 @@ describe("member station grid merging", () => {
     ])
       series.add("beam-12", x, b, value);
     const result = series.result();
-    expect(field(result, "a")).toEqual([1, null, null, null, 5]);
-    expect(field(result, "b")).toEqual([null, 2, null, 4, null]);
+    assert.deepEqual(field(result, "a"), [1, null, null, null, 5]);
+    assert.deepEqual(field(result, "b"), [null, 2, null, 4, null]);
   });
 
   it("refuses ambiguous triples instead of averaging independent values", () => {
     const series = new MemberSeries();
     const a = quantity("a", "A", "Test", "force");
     for (const value of [1, 2, 3]) series.add("beam-12", 0, a, value);
-    expect(() => series.result()).toThrowError(/more than two values/);
+    assert.throws(
+      () => series.result(),
+      (error) => error instanceof Error && /more than two values/.test(error.message),
+    );
   });
 
   it("uses array field stride and row presence independently", () => {
@@ -343,7 +362,7 @@ describe("member station grid merging", () => {
       columns: { stv: Float32Array.of(0, 0, 0, 1, 2, 3) },
     };
     const value = fieldsOf(read);
-    expect(value("stv", 0, 1)).toBeNull();
-    expect(value("stv", 1, 1)).toBe(2);
+    assert.equal(value("stv", 0, 1), null);
+    assert.equal(value("stv", 1, 1), 2);
   });
 });

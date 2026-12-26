@@ -39,7 +39,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
       - name: Test pure projections and sessions
-        run: npm run test:node
+        run: npm run test:unit
       - name: Lint
         run: npm run lint
       - name: Check formatting
@@ -59,7 +59,6 @@ jobs:
       run:
         shell: bash
     env:
-      LUMINE_JASMINE_REPORTER: list
       LUMINE_DISABLE_SHELLING_OUT_FOR_ENVIRONMENT: "true"
       LUMINE_HOME: ${{ github.workspace }}/graviss-sofistik-spec-home
       HOME: ${{ github.workspace }}/graviss-sofistik-spec-home
@@ -108,12 +107,12 @@ jobs:
       - name: Install declared spec packages
         working-directory: lumine
         run: node script/install-spec-packages.js --package ../graviss-sofistik --home "$RUNNER_TEMP/lumine-home" --github-env "$GITHUB_ENV"
-      - name: Run the Jasmine spec suite
+      - name: Run the integration tests
         working-directory: lumine
         timeout-minutes: 20
         run: |
           if [[ "$RUNNER_OS" == "Linux" ]]; then
-            xvfb-run --auto-servernum npm start -- --test ../graviss-sofistik/spec
+            xvfb-run --auto-servernum node script/test-renderer.js ../graviss-sofistik/test/integration
           else
-            npm start -- --test ../graviss-sofistik/spec
+            node script/test-renderer.js ../graviss-sofistik/test/integration
           fi

@@ -1,11 +1,13 @@
+const { describe, beforeEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("node:path");
-const { SofistikSourceProvider } = require("../lib/source-provider");
+const { SofistikSourceProvider } = require("../../lib/source-provider");
 
 describe("SOFiSTiK sources for new Graviss views", () => {
   let provider, exists;
 
-  beforeEach(() => {
-    exists = jasmine.createSpy("exists").and.returnValue(true);
+  beforeEach((t) => {
+    exists = t.mock.fn(() => true);
     provider = new SofistikSourceProvider({
       exists,
       Session: class {
@@ -23,20 +25,21 @@ describe("SOFiSTiK sources for new Graviss views", () => {
       filePath: null,
       viewDocument: { getData: () => ({ source: databasePath }) },
     });
-    expect(session.databasePath).toBe(databasePath);
-    expect(session.filePath).toBeNull();
-    expect(exists).not.toHaveBeenCalled();
+    assert.equal(session.databasePath, databasePath);
+    assert.equal(session.filePath, null);
+    assert.equal(exists.mock.callCount(), 0);
   });
 
   it("declines an unsaved view without a source or with a relative reference", () => {
     for (const document of [{}, { source: "model.cdb" }, { source: path.resolve("model.inp") }]) {
-      expect(
+      assert.equal(
         provider.createSession({
           filePath: null,
           viewDocument: { getData: () => document },
         }),
-      ).toBeNull();
+        null,
+      );
     }
-    expect(exists).not.toHaveBeenCalled();
+    assert.equal(exists.mock.callCount(), 0);
   });
 });

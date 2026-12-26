@@ -1,5 +1,9 @@
-const { readSection } = require("../lib/geometry/sections");
-const { cases } = require("./fixtures/profiles.json");
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
+
+const isCloseTo = require("../support/is-close-to");
+const { readSection } = require("../../lib/geometry/sections");
+const { cases } = require("../fixtures/profiles.json");
 
 function polygonArea(points) {
   return (
@@ -32,8 +36,8 @@ describe("PROF geometry from AQUA section records", () => {
       const { expected } = fixture;
       const section = readSection(fixture.id, fixture.geometry);
       const shape = section.shape;
-      expect(shape.kind).toBe(expected.kind);
-      expect(shape.inferred).toBeUndefined();
+      assert.equal(shape.kind, expected.kind);
+      assert.equal(shape.inferred, undefined);
       let materialArea;
       let points;
       if (shape.kind === "plates") {
@@ -44,7 +48,8 @@ describe("PROF geometry from AQUA section records", () => {
         );
         points = shape.plates.flatMap(plateCorners);
         const { wa, we } = fixture.geometry.panels.columns;
-        expect(shape.plates.map((plate) => plate.unitWarping)).toEqual(
+        assert.deepEqual(
+          shape.plates.map((plate) => plate.unitWarping),
           wa.map((value, index) => [value, we[index]]),
         );
       } else {
@@ -57,18 +62,19 @@ describe("PROF geometry from AQUA section records", () => {
           0,
         );
         points = parts.flatMap((part) => part.points);
-        expect(parts.reduce((count, part) => count + (part.holes?.length || 0), 0)).toBe(
+        assert.equal(
+          parts.reduce((count, part) => count + (part.holes?.length || 0), 0),
           expected.holes,
         );
       }
       // Circle contours use 128 chords; their area differs by 0.04016%.
       // AQUA's own clipped circular polygons can use coarser chords.
       const tolerance = expected.areaTolerance ?? (fixture.geometry.circle ? 0.0005 : 0.00001);
-      expect(Math.abs(materialArea / expected.area - 1)).toBeLessThan(tolerance);
+      assert.ok(Math.abs(materialArea / expected.area - 1) < tolerance);
       for (const [axis, name] of ["y", "z"].entries()) {
         const values = points.map((point) => point[axis]);
-        expect(Math.min(...values)).toBeCloseTo(expected.bounds[name][0], 7);
-        expect(Math.max(...values)).toBeCloseTo(expected.bounds[name][1], 7);
+        assert.ok(isCloseTo(Math.min(...values), expected.bounds[name][0], 7));
+        assert.ok(isCloseTo(Math.max(...values), expected.bounds[name][1], 7));
       }
     });
   }

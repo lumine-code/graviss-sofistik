@@ -1,3 +1,7 @@
+const { it, describe, beforeEach, afterEach } = require("node:test");
+const assert = require("node:assert/strict");
+
+const isCloseTo = require("../support/is-close-to");
 const fs = require("node:fs");
 const path = require("node:path");
 const { INSTALLATION_ROOT, cdbInterfacePath } = require("@lumine-code/sofistik-context");
@@ -10,8 +14,8 @@ const EDITION = "educational";
 const DLL_PATH = cdbInterfacePath(INSTALLATION_ROOT, VERSION, EDITION);
 
 function developmentSession(databasePath) {
-  const { SofistikSession } = require("../lib/sofistik-session");
-  const { SofistikEnvironment } = require("../lib/environment");
+  const { SofistikSession } = require("../../lib/sofistik-session");
+  const { SofistikEnvironment } = require("../../lib/environment");
   const environment = new SofistikEnvironment();
   return new SofistikSession(databasePath, {
     environment: {
@@ -25,14 +29,14 @@ function developmentIt(description, databaseName, body) {
   if (process.platform !== "win32" || !fixtureDirectory) return;
   if (!process.env.SOFISTIK_TEST_VERSION && !fs.existsSync(DLL_PATH)) return;
   const databasePath = path.resolve(fixtureDirectory, databaseName);
-  if (fs.existsSync(databasePath)) it(description, () => body(databasePath), 30000);
+  if (fs.existsSync(databasePath)) it(description, { timeout: 30000 }, () => body(databasePath));
 }
 
 describe("graviss-sofistik package", () => {
   let main;
 
   beforeEach(async () => {
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     const pack = await lumine.packages.activatePackage("graviss-sofistik");
     main = pack.mainModule;
   });
@@ -45,33 +49,37 @@ describe("graviss-sofistik package", () => {
     const commands = lumine.commands
       .findCommands({ target: lumine.workspace.getElement() })
       .map(({ name }) => name);
-    expect(commands.filter((name) => name.startsWith("graviss-sofistik:"))).toEqual([]);
+    assert.deepEqual(
+      commands.filter((name) => name.startsWith("graviss-sofistik:")),
+      [],
+    );
   });
 
   it("owns its resolver independently of an environment service", () => {
-    expect(typeof main.environment.resolver.resolve).toBe("function");
-    expect(main.consumeSofistikEnvironment).toBeUndefined();
+    assert.equal(typeof main.environment.resolver.resolve, "function");
+    assert.equal(main.consumeSofistikEnvironment, undefined);
   });
 
   it("provides a graviss.source provider that resolves CDB databases", () => {
     const provider = main.provideGravissSource();
-    expect(provider).toBe(main.sourceProvider);
-    expect(provider.id).toBe("graviss-sofistik");
+    assert.equal(provider, main.sourceProvider);
+    assert.equal(provider.id, "graviss-sofistik");
     // Graviss opens .grv documents only; a provider registers no extension.
-    expect(provider.openableExtensions).toBeUndefined();
+    assert.equal(provider.openableExtensions, undefined);
 
     const viewPath = path.resolve("model.grv");
     const session = provider.createSession({
       filePath: viewPath,
       viewDocument: { getData: () => ({ title: "Model", source: "model.cdb" }) },
     });
-    expect(session.databasePath).toBe(path.resolve("model.cdb"));
-    expect(
+    assert.equal(session.databasePath, path.resolve("model.cdb"));
+    assert.equal(
       provider.createSession({
         filePath: viewPath,
         viewDocument: { getData: () => ({ title: "Model", source: "model.inp" }) },
       }),
-    ).toBeNull();
+      null,
+    );
   });
 
   it("replaces its service edge when the source package reactivates", async () => {
@@ -81,15 +89,16 @@ describe("graviss-sofistik package", () => {
       const previous = main.provideGravissSource();
       await conditionPromise(() => hub.sourceProviders.includes(previous));
       await lumine.packages.deactivatePackage("graviss-sofistik");
-      expect(hub.sourceProviders.includes(previous)).toBe(false);
+      assert.equal(hub.sourceProviders.includes(previous), false);
       const current = await lumine.packages.activatePackage("graviss-sofistik");
       main = current.mainModule;
       const replacement = main.provideGravissSource();
-      expect(replacement).not.toBe(previous);
+      assert.notEqual(replacement, previous);
       await conditionPromise(() => hub.sourceProviders.includes(replacement));
-      expect(hub.sourceProviders.filter(({ id }) => id === "graviss-sofistik")).toEqual([
-        replacement,
-      ]);
+      assert.deepEqual(
+        hub.sourceProviders.filter(({ id }) => id === "graviss-sofistik"),
+        [replacement],
+      );
     } finally {
       await lumine.packages.deactivatePackage("graviss");
     }
@@ -102,38 +111,52 @@ describe("graviss-sofistik package", () => {
       const session = developmentSession(databasePath);
       try {
         const description = await session.describe();
-        expect(description.model.source).toBe(`SOFiSTiK ${VERSION} ${EDITION} - ${databasePath}`);
-        expect(description.capabilities.geometry).toEqual(
-          jasmine.objectContaining({ sections: true, localAxes: true }),
-        );
-        expect(Object.keys(description.capabilities)).toEqual([
+        assert.equal(description.model.source, `SOFiSTiK ${VERSION} ${EDITION} - ${databasePath}`);
+        assert.partialDeepStrictEqual(description.capabilities.geometry, {
+          sections: true,
+          localAxes: true,
+        });
+        assert.deepEqual(Object.keys(description.capabilities), [
           "geometry",
           "results",
           "filterTypes",
         ]);
-        expect(description.model.coordinateSystem).toEqual({
+        assert.deepEqual(description.model.coordinateSystem, {
           upAxis: "-z",
           handedness: "right",
           gravityAxis: "+z",
         });
         const geometry = await session.getGeometry();
-        expect(geometry.nodes.length).toBe(6583);
-        expect(geometry.elements.filter(({ kind }) => kind === "beam").length).toBe(1744);
-        expect(geometry.elements.filter(({ kind }) => kind === "shell").length).toBe(6420);
-        expect(geometry.supports.length).toBe(0);
-        expect(geometry.sections.length).toBe(6);
-        expect(geometry.sections.every(({ shape }) => shape?.kind === "polygon")).toBe(true);
-        expect(geometry.sections.every(({ shape }) => shape.points.length >= 4)).toBe(true);
+        assert.equal(geometry.nodes.length, 6583);
+        assert.equal(geometry.elements.filter(({ kind }) => kind === "beam").length, 1744);
+        assert.equal(geometry.elements.filter(({ kind }) => kind === "shell").length, 6420);
+        assert.ok(geometry.supports.length === 0);
+        assert.equal(geometry.sections.length, 6);
+        assert.equal(
+          geometry.sections.every(({ shape }) => shape?.kind === "polygon"),
+          true,
+        );
+        assert.equal(
+          geometry.sections.every(({ shape }) => shape.points.length >= 4),
+          true,
+        );
         const beams = geometry.elements.filter(({ kind }) => kind === "beam");
-        expect(beams.every(({ sectionId }) => sectionId != null)).toBe(true);
-        expect(new Set(beams.map(({ sectionId }) => sectionId)).size).toBe(6);
-        expect(geometry.elements.some(({ localAxes }) => localAxes)).toBe(true);
-        expect(geometry.nodes.find(({ id }) => id === 1)).toEqual(
-          jasmine.objectContaining({
+        assert.equal(
+          beams.every(({ sectionId }) => sectionId != null),
+          true,
+        );
+        assert.equal(new Set(beams.map(({ sectionId }) => sectionId)).size, 6);
+        assert.equal(
+          geometry.elements.some(({ localAxes }) => localAxes),
+          true,
+        );
+        assert.partialDeepStrictEqual(
+          geometry.nodes.find(({ id }) => id === 1),
+          {
             x: 0.17000000178813934,
             y: -1.649999976158142,
             z: 0.029999999329447746,
-          }),
+          },
         );
       } finally {
         await session.dispose();
@@ -152,8 +175,8 @@ describe("graviss-sofistik package", () => {
         const raw = await database.read("secondaryGroups", 0x20205050, {
           decodePolicy: "variable-tail",
         });
-        expect(Array.from(raw.list.columns.id)).toEqual([200]);
-        expect(Array.from(raw.list.columns.nr)).toEqual([210001, -213486]);
+        assert.deepEqual(Array.from(raw.list.columns.id), [200]);
+        assert.deepEqual(Array.from(raw.list.columns.nr), [210001, -213486]);
         const geometry = await session.getGeometry();
         // SDK SGRP_LIS_ID_QUAD=200 scopes the calculated range to QUADs. The
         // native model deliberately has BEAMs with the same element numbers.
@@ -166,20 +189,33 @@ describe("graviss-sofistik package", () => {
         const actual = geometry.elements.filter((element) =>
           element.filterValues?.secondaryGroup?.includes("PP"),
         );
-        expect(expected.length).toBe(3486);
-        expect(geometry.elements.filter(inRange).length).toBe(4006);
-        expect(
+        assert.equal(expected.length, 3486);
+        assert.equal(geometry.elements.filter(inRange).length, 4006);
+        assert.equal(
           geometry.elements.filter((element) => element.kind === "beam" && inRange(element)).length,
-        ).toBe(520);
-        expect(actual.map(({ id }) => id)).toEqual(expected.map(({ id }) => id));
-        expect(geometry.filterTypes.find(({ id }) => id === "secondaryGroup")).toEqual(
-          jasmine.objectContaining({
-            quickFilterCode: "SG",
-            multiple: true,
-            kinds: ["shell"],
-            values: [{ id: "PP" }],
-          }),
+          520,
         );
+        assert.deepEqual(
+          actual.map(({ id }) => id),
+          expected.map(({ id }) => id),
+        );
+        {
+          const actualFields = geometry.filterTypes.find(({ id }) => id === "secondaryGroup");
+          assert.deepEqual(
+            {
+              quickFilterCode: actualFields.quickFilterCode,
+              multiple: actualFields.multiple,
+              kinds: actualFields.kinds,
+              values: actualFields.values,
+            },
+            {
+              quickFilterCode: "SG",
+              multiple: true,
+              kinds: ["shell"],
+              values: [{ id: "PP" }],
+            },
+          );
+        }
       } finally {
         await session.dispose();
       }
@@ -197,73 +233,77 @@ describe("graviss-sofistik package", () => {
       // system record states — 10000 in this model, so a beam numbered 110001
       // is in group 11.
       const group = geometry.filterTypes.find(({ id }) => id === "group");
-      expect(group.title).toBe("Group");
+      assert.equal(group.title, "Group");
       // The groups in this model are unnamed, so a numeric dimension declares
       // no value list at all - a range says what it means without one.
-      expect(group.numeric).toBe(true);
-      expect(group.kinds.length).toBeGreaterThan(1);
+      assert.equal(group.numeric, true);
+      assert.ok(group.kinds.length > 1);
       const beam = geometry.elements.find(({ id }) => id === "beam-110001");
-      expect(beam.number).toBe(110001);
-      expect(beam.filterValues.group).toBe(11);
+      assert.equal(beam.number, 110001);
+      assert.equal(beam.filterValues.group, 11);
       // A coupling has no element number; its constraint record stores its group.
       const coupling = geometry.elements.find(({ kind }) => kind === "coupling");
-      expect(coupling?.number).toBeUndefined();
-      expect(coupling?.filterValues?.group).toBe(80);
+      assert.equal(coupling?.number, undefined);
+      assert.equal(coupling?.filterValues?.group, 80);
 
       const loadCases = await session.getLoadCases();
-      expect(loadCases.length).toBeGreaterThan(3);
-      expect(loadCases.every(({ hasResults }) => hasResults === true)).toBe(true);
-      const selfWeight = loadCases.find(({ id }) => id === 101);
-      expect(selfWeight).toEqual(
-        jasmine.objectContaining({ title: "self-weight", kind: "linear", actionType: "G_1" }),
+      assert.ok(loadCases.length > 3);
+      assert.equal(
+        loadCases.every(({ hasResults }) => hasResults === true),
+        true,
       );
+      const selfWeight = loadCases.find(({ id }) => id === 101);
+      assert.partialDeepStrictEqual(selfWeight, {
+        title: "self-weight",
+        kind: "linear",
+        actionType: "G_1",
+      });
       // A named load definition that was never solved is not a result choice.
-      expect(loadCases.find(({ id }) => id === 321)).toBeUndefined();
+      assert.equal(
+        loadCases.find(({ id }) => id === 321),
+        undefined,
+      );
       // Natural frequencies are stored as the eigenmode variant of LC_CTRL,
       // not as an ordinary load-case record. They carry nodal results and keep
       // the frequency title SOFiSTiK wrote.
       const eigenmode = loadCases.find(({ id }) => id === 10101);
-      expect(eigenmode).toEqual(
-        jasmine.objectContaining({
-          kind: "eigenmode",
-          title: jasmine.stringMatching(/13\.13 Hz/),
-          hasResults: true,
-        }),
-      );
+      assert.partialDeepStrictEqual(eigenmode, { kind: "eigenmode", hasResults: true });
+      assert.match(eigenmode.title, /13\.13 Hz/);
       // A buckling mode has no sign, which is the one classification a viewer
       // acts on: it animates such a shape about zero rather than up from it.
-      expect(loadCases.find(({ id }) => id === 10201).kind).toBe("buckling");
+      assert.equal(loadCases.find(({ id }) => id === 10201).kind, "buckling");
 
       const result = await session.getResult({ loadCaseId: 101 });
-      expect(result.kind).toBe("displacement");
-      expect(result.components).toBe(7);
-      expect(result.nodes.ids.length).toBe(geometry.nodes.length);
-      expect(result.nodes.values.length).toBe(geometry.nodes.length * 7);
+      assert.equal(result.kind, "displacement");
+      assert.equal(result.components, 7);
+      assert.equal(result.nodes.ids.length, geometry.nodes.length);
+      assert.equal(result.nodes.values.length, geometry.nodes.length * 7);
 
       // The unit check, and it is physical rather than arithmetic. This is a
       // bridge under its own weight: it deflects in millimetres. A factor wrong
       // by a thousand passes every checksum and fails here.
-      expect(result.extent).toBeGreaterThan(0.00001);
-      expect(result.extent).toBeLessThan(0.5);
-      expect(result.extent * 1000).toBeCloseTo(0.33, 1);
+      assert.ok(result.extent > 0.00001);
+      assert.ok(result.extent < 0.5);
+      assert.ok(isCloseTo(result.extent * 1000, 0.33, 1));
 
       // A member bends between its ends, and the stations say how.
       const stations = result.elements.find(({ id }) => id === "beam-110001").stations;
-      expect(stations.length).toBe(2);
-      expect(stations[0].x).toBe(0);
-      expect(stations[1].x).toBeCloseTo(0.085, 5);
-      expect(
+      assert.equal(stations.length, 2);
+      assert.ok(stations[0].x === 0);
+      assert.ok(isCloseTo(stations[1].x, 0.085, 5));
+      assert.equal(
         stations.every(
           ({ u, phi, warping }) => u.length === 3 && phi.length === 3 && Number.isFinite(warping),
         ),
-      ).toBe(true);
+        true,
+      );
 
       // Asked for again, the same field comes back rather than being re-read.
-      expect(await session.getResult({ loadCaseId: 101 })).toBe(result);
+      assert.equal(await session.getResult({ loadCaseId: 101 }), result);
 
       const modalResult = await session.getResult({ loadCaseId: eigenmode.id });
-      expect(modalResult.nodes.ids.length).toBe(geometry.nodes.length);
-      expect(modalResult.extent).toBeGreaterThan(0);
+      assert.equal(modalResult.nodes.ids.length, geometry.nodes.length);
+      assert.ok(modalResult.extent > 0);
     } finally {
       await session.dispose();
     }
@@ -277,53 +317,66 @@ describe("graviss-sofistik package", () => {
       try {
         await session.describe();
         const geometry = await session.getGeometry();
-        expect(geometry.nodes.length).toBe(3001);
-        expect(geometry.elements.filter(({ kind }) => kind === "beam").length).toBe(2922);
-        expect(geometry.elements.filter(({ kind }) => kind === "truss").length).toBe(170);
+        assert.equal(geometry.nodes.length, 3001);
+        assert.equal(geometry.elements.filter(({ kind }) => kind === "beam").length, 2922);
+        assert.equal(geometry.elements.filter(({ kind }) => kind === "truss").length, 170);
 
         // Every truss names the section it carries, and every one is given the
         // frame a beam of the same axis would have stored, because the record
         // holds none. 126 of the 170 run level and 44 slope.
         const trusses = geometry.elements.filter(({ kind }) => kind === "truss");
-        expect(trusses.every(({ sectionId }) => sectionId > 0)).toBe(true);
-        expect(trusses.every(({ localAxes }) => localAxes)).toBe(true);
+        assert.equal(
+          trusses.every(({ sectionId }) => sectionId > 0),
+          true,
+        );
+        assert.equal(
+          trusses.every(({ localAxes }) => localAxes),
+          true,
+        );
         // Gravity is the +z axis here, and every local z leans the way it does
         // rather than against it - which is what keeps a double angle from being
         // drawn on its back beside the beams it braces. A level one matches the
         // gravity axis exactly, which is what those beams store.
-        expect(trusses.every(({ localAxes }) => localAxes.z[2] > 0)).toBe(true);
-        expect(trusses.filter(({ localAxes }) => localAxes.z[2] > 0.999).length).toBe(126);
+        assert.equal(
+          trusses.every(({ localAxes }) => localAxes.z[2] > 0),
+          true,
+        );
+        assert.equal(trusses.filter(({ localAxes }) => localAxes.z[2] > 0.999).length, 126);
         const beam = geometry.elements.find(({ kind }) => kind === "beam");
-        expect(beam.localAxes.z[2]).toBeCloseTo(1, 6);
-        expect(new Set(trusses.map(({ sectionId }) => sectionId))).toEqual(
+        assert.ok(isCloseTo(beam.localAxes.z[2], 1, 6));
+        assert.deepEqual(
+          new Set(trusses.map(({ sectionId }) => sectionId)),
           new Set([52, 54, 55, 73, 76, 77]),
         );
 
         // Not one section here is a rectangle, a tube or a polygon: all 21 are
         // thin-walled, and until the plates were read every one of them fell
         // through to the rectangle of equivalent stiffness.
-        expect(geometry.sections.length).toBe(21);
-        expect(geometry.sections.every(({ shape }) => shape.kind === "plates")).toBe(true);
+        assert.equal(geometry.sections.length, 21);
+        assert.equal(
+          geometry.sections.every(({ shape }) => shape.kind === "plates"),
+          true,
+        );
 
         // A welded plate girder: a 10 mm web trimmed to the inner face of each
         // 260 x 17 flange, both flanges split at the web, and the web split
         // again where the non-effective boundary crosses it. The plates tile the
         // section, so their areas add up to the area the database stores.
         const girder = geometry.sections.find(({ id }) => id === 71);
-        expect(girder.shape.plates.length).toBe(6);
+        assert.equal(girder.shape.plates.length, 6);
         const spans = (plates) =>
           plates.reduce(
             (total, { from, to, thickness }) =>
               total + Math.hypot(to[0] - from[0], to[1] - from[1]) * thickness,
             0,
           );
-        expect(spans(girder.shape.plates)).toBeCloseTo(girder.area, 5);
+        assert.ok(isCloseTo(spans(girder.shape.plates), girder.area, 5));
 
         // Half this girder does not carry: the lower flange and the web below
         // z = -0.2602, marked non-effective for bending about the section's own
         // y. The shape is still the whole of it and the areas name the part that
         // is drawn but not counted.
-        expect(girder.ineffective.length).toBe(3);
+        assert.equal(girder.ineffective.length, 3);
         const ineffective = girder.ineffective.reduce(
           (total, { points }) =>
             total +
@@ -336,14 +389,15 @@ describe("graviss-sofistik package", () => {
               2,
           0,
         );
-        expect(ineffective).toBeCloseTo(0.012, 5);
+        assert.ok(isCloseTo(ineffective, 0.012, 5));
         // Every one of them lies below the boundary, in the half of the section
         // the rule names.
-        expect(
+        assert.equal(
           girder.ineffective.every(({ points }) => points.every(([, z]) => z >= -0.2602)),
-        ).toBe(true);
+          true,
+        );
         // And a section nothing was taken out of says nothing at all.
-        expect(geometry.sections.filter(({ ineffective: areas }) => areas).length).toBe(1);
+        assert.equal(geometry.sections.filter(({ ineffective: areas }) => areas).length, 1);
       } finally {
         await session.dispose();
       }
@@ -359,28 +413,29 @@ describe("graviss-sofistik package", () => {
         await session.describe();
         const geometry = await session.getGeometry();
         const plateSections = geometry.sections.filter(({ shape }) => shape?.kind === "plates");
-        expect(plateSections.length).toBeGreaterThan(0);
+        assert.ok(plateSections.length > 0);
         const warpedPlates = plateSections.flatMap(({ shape }) =>
           shape.plates.filter(({ unitWarping }) => unitWarping?.some((value) => value !== 0)),
         );
-        expect(warpedPlates.length).toBeGreaterThan(0);
-        expect(warpedPlates.every(({ unitWarping }) => unitWarping.every(Number.isFinite))).toBe(
+        assert.ok(warpedPlates.length > 0);
+        assert.equal(
+          warpedPlates.every(({ unitWarping }) => unitWarping.every(Number.isFinite)),
           true,
         );
 
         const result = await session.getResult({ loadCaseId: 10201 });
-        expect(result.components).toBe(7);
+        assert.equal(result.components, 7);
         let largestNodeWarping = 0;
         for (let at = 6; at < result.nodes.values.length; at += result.components) {
           largestNodeWarping = Math.max(largestNodeWarping, Math.abs(result.nodes.values[at]));
         }
-        expect(largestNodeWarping).toBeGreaterThan(0);
+        assert.ok(largestNodeWarping > 0);
         const largestStationWarping = Math.max(
           ...result.elements.flatMap(({ stations }) =>
             stations.map(({ warping }) => Math.abs(warping)),
           ),
         );
-        expect(largestStationWarping).toBeGreaterThan(0);
+        assert.ok(largestStationWarping > 0);
       } finally {
         await session.dispose();
       }
@@ -410,23 +465,23 @@ describe("graviss-sofistik package", () => {
         ]) {
           const section = geometry.sections.find((entry) => entry.id === id);
           const shape = section.shape;
-          expect(shape.kind).toBe("polygon");
-          expect(shape.inferred).toBeUndefined();
-          expect(shape.parts).toBeUndefined();
-          expect(shape.holes?.length || 0).toBe(id === 41 ? 0 : 1);
+          assert.equal(shape.kind, "polygon");
+          assert.equal(shape.inferred, undefined);
+          assert.equal(shape.parts, undefined);
+          assert.equal(shape.holes?.length || 0, id === 41 ? 0 : 1);
           const ys = shape.points.map(([y]) => y);
           const zs = shape.points.map(([, z]) => z);
-          expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(width, 6);
-          expect(Math.max(...zs) - Math.min(...zs)).toBeCloseTo(height, 6);
+          assert.ok(isCloseTo(Math.max(...ys) - Math.min(...ys), width, 6));
+          assert.ok(isCloseTo(Math.max(...zs) - Math.min(...zs), height, 6));
           const area =
             polygonArea(shape.points) -
             (shape.holes || []).reduce((sum, hole) => sum + polygonArea(hole), 0);
-          expect(area).toBeCloseTo(section.area, 8);
+          assert.ok(isCloseTo(area, section.area, 8));
         }
         const result = await session.getResult({ loadCaseId: 302 });
-        expect(result.nodes.ids.length).toBeGreaterThan(0);
-        expect(result.extent).toBeGreaterThan(0);
-        expect(result.elements || []).toEqual([]);
+        assert.ok(result.nodes.ids.length > 0);
+        assert.ok(result.extent > 0);
+        assert.deepEqual(result.elements || [], []);
       } finally {
         await session.dispose();
       }
@@ -442,25 +497,26 @@ describe("graviss-sofistik package", () => {
         await session.describe();
         const geometry = await session.getGeometry();
         const inactiveGroups = new Set([51, 55, 56, 60, 61, 62, 71, 72, 90, 91, 92, 93]);
-        expect(geometry.elements.length).toBe(2244);
-        expect(
+        assert.equal(geometry.elements.length, 2244);
+        assert.equal(
           geometry.elements.filter((element) => element.filterValues?.group === 60).length,
-        ).toBe(99);
+          99,
+        );
         for (const loadCaseId of [4011, 4012, 5011, 5012]) {
           const result = await session.getResult({ loadCaseId });
           const active = new Set(result.activeElementIds);
-          expect(active.size).toBe(855);
+          assert.equal(active.size, 855);
           const counts = {};
           for (const element of geometry.elements) {
-            expect(active.has(element.id)).toBe(!inactiveGroups.has(element.filterValues?.group));
+            assert.equal(active.has(element.id), !inactiveGroups.has(element.filterValues?.group));
             if (active.has(element.id)) counts[element.kind] = (counts[element.kind] || 0) + 1;
           }
-          expect(counts).toEqual({ beam: 798, spring: 31, coupling: 26 });
+          assert.deepEqual(counts, { beam: 798, spring: 31, coupling: 26 });
         }
         const complete = await session.getResult({ loadCaseId: 302 });
-        expect(new Set(complete.activeElementIds).size).toBe(geometry.elements.length);
+        assert.equal(new Set(complete.activeElementIds).size, geometry.elements.length);
         const partialAgain = await session.getResult({ loadCaseId: 4011 });
-        expect(partialAgain.activeElementIds.length).toBe(855);
+        assert.equal(partialAgain.activeElementIds.length, 855);
       } finally {
         await session.dispose();
       }

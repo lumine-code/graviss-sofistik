@@ -1,7 +1,10 @@
+const { describe, it, beforeEach, afterEach } = require("node:test");
+const assert = require("node:assert/strict");
+const { isDeepStrictEqual } = require("node:util");
 const path = require("node:path");
-const { coordinateSystemMetadata, problemTypeOf } = require("../lib/coordinate-system");
-const { SofistikSession } = require("../lib/sofistik-session");
-const { SofistikSourceProvider } = require("../lib/source-provider");
+const { coordinateSystemMetadata, problemTypeOf } = require("../../lib/coordinate-system");
+const { SofistikSession } = require("../../lib/sofistik-session");
+const { SofistikSourceProvider } = require("../../lib/source-provider");
 
 const MEMBER_COMPONENT_IDS = [
   "N",
@@ -32,43 +35,46 @@ const MEMBER_COMPONENT_IDS = [
 
 describe("SofistikSession", () => {
   it("maps every CDB gravity direction to the opposite model up axis", () => {
-    expect([-1, 1, -2, 2, -3, 3].map((axis) => coordinateSystemMetadata(axis))).toEqual([
-      { upAxis: "x", handedness: "right", gravityAxis: "-x" },
-      { upAxis: "-x", handedness: "right", gravityAxis: "+x" },
-      { upAxis: "y", handedness: "right", gravityAxis: "-y" },
-      { upAxis: "-y", handedness: "right", gravityAxis: "+y" },
-      { upAxis: "z", handedness: "right", gravityAxis: "-z" },
-      { upAxis: "-z", handedness: "right", gravityAxis: "+z" },
-    ]);
+    assert.deepEqual(
+      [-1, 1, -2, 2, -3, 3].map((axis) => coordinateSystemMetadata(axis)),
+      [
+        { upAxis: "x", handedness: "right", gravityAxis: "-x" },
+        { upAxis: "-x", handedness: "right", gravityAxis: "+x" },
+        { upAxis: "y", handedness: "right", gravityAxis: "-y" },
+        { upAxis: "-y", handedness: "right", gravityAxis: "+y" },
+        { upAxis: "z", handedness: "right", gravityAxis: "-z" },
+        { upAxis: "-z", handedness: "right", gravityAxis: "+z" },
+      ],
+    );
   });
 
   it("falls back to the convention the system type names when gravity is undefined", () => {
     // Zero is a legal IACHS and means the database says nothing. SOFiSTiK's own
     // convention is z downwards, so that is the answer for every system but the
     // ones written in the international x-y coordinate system.
-    expect(coordinateSystemMetadata(0, 0)).toEqual({
+    assert.deepEqual(coordinateSystemMetadata(0, 0), {
       upAxis: "-z",
       handedness: "right",
       gravityAxis: "undefined",
     });
-    expect(coordinateSystemMetadata(0, 10).upAxis).toBe("-z");
-    expect(coordinateSystemMetadata(0, 30).upAxis).toBe("-z");
+    assert.equal(coordinateSystemMetadata(0, 10).upAxis, "-z");
+    assert.equal(coordinateSystemMetadata(0, 30).upAxis, "-z");
     // A WCS plane frame puts y up; its slab twin keeps z, because a slab lies
     // in the x-y plane and is drawn seen from above.
-    expect(coordinateSystemMetadata(0, 14).upAxis).toBe("y");
-    expect(coordinateSystemMetadata(0, 17).upAxis).toBe("y");
-    expect(coordinateSystemMetadata(0, 34).upAxis).toBe("z");
+    assert.equal(coordinateSystemMetadata(0, 14).upAxis, "y");
+    assert.equal(coordinateSystemMetadata(0, 17).upAxis, "y");
+    assert.equal(coordinateSystemMetadata(0, 34).upAxis, "z");
     // A database SOFiSTiK found something wrong with negates its problem type
     // with a reason multiplied in, and it is still the system it says it is.
-    expect(coordinateSystemMetadata(0, -(14 + 1000 * 3)).upAxis).toBe("y");
-    expect(problemTypeOf(-(30 + 1000 * 7))).toBe(30);
-    expect(problemTypeOf(undefined)).toBeNull();
+    assert.equal(coordinateSystemMetadata(0, -(14 + 1000 * 3)).upAxis, "y");
+    assert.equal(problemTypeOf(-(30 + 1000 * 7)), 30);
+    assert.equal(problemTypeOf(undefined), null);
     // A stated gravity axis settles it and the system type is never consulted.
-    expect(coordinateSystemMetadata(3, 14).upAxis).toBe("-z");
-    expect(coordinateSystemMetadata(-3, 10).upAxis).toBe("z");
+    assert.equal(coordinateSystemMetadata(3, 14).upAxis, "-z");
+    assert.equal(coordinateSystemMetadata(-3, 10).upAxis, "z");
   });
 
-  it("requires describe first and delegates only advertised queries", async () => {
+  it("requires describe first and delegates only advertised queries", async (testContext) => {
     const calls = [];
     // The reader answers in columns, one typed array per field.
     const reads = {
@@ -125,39 +131,44 @@ describe("SofistikSession", () => {
       edition: "educational",
       environmentRoot: "installed",
     };
-    const environment = { resolve: jasmine.createSpy("resolve").and.returnValue(resolved) };
+    const environment = { resolve: testContext.mock.fn(() => resolved) };
     const session = new SofistikSession("main.cdb", { environment, database });
 
-    await expectAsync(session.getGeometry()).toBeRejectedWithError(/describe.*first/i);
-    const description = await session.describe();
-    expect(description.capabilities.geometry).toEqual(
-      jasmine.objectContaining({ sections: true, localAxes: true }),
+    await assert.rejects(
+      session.getGeometry(),
+      (error) => error instanceof Error && /describe.*first/i.test(error.message),
     );
+    const description = await session.describe();
+    assert.partialDeepStrictEqual(description.capabilities.geometry, {
+      sections: true,
+      localAxes: true,
+    });
     // A CDB holds what was solved for it and the dimensions a model is divided
     // along, so the session answers for both beside the geometry.
-    expect(Object.keys(description.capabilities)).toEqual(["geometry", "results", "filterTypes"]);
-    expect(description.capabilities.results).toEqual({
+    assert.deepEqual(Object.keys(description.capabilities), ["geometry", "results", "filterTypes"]);
+    assert.deepEqual(description.capabilities.results, {
       displacement: true,
       loadCases: true,
       beamStations: true,
       memberDiagram: true,
     });
-    expect(description.capabilities.filterTypes).toBe(true);
-    expect(typeof session.getLoadCases).toBe("function");
-    expect(typeof session.getResult).toBe("function");
-    await expectAsync(session.getResult({ loadCaseId: 1, kind: "force" })).toBeRejectedWithError(
-      /reads displacements/,
+    assert.equal(description.capabilities.filterTypes, true);
+    assert.equal(typeof session.getLoadCases, "function");
+    assert.equal(typeof session.getResult, "function");
+    await assert.rejects(
+      session.getResult({ loadCaseId: 1, kind: "force" }),
+      (error) => error instanceof Error && /reads displacements/.test(error.message),
     );
-    expect(description.model.coordinateSystem).toEqual({
+    assert.deepEqual(description.model.coordinateSystem, {
       upAxis: "-z",
       handedness: "right",
       gravityAxis: "+z",
     });
-    expect(calls).toEqual(["system"]);
+    assert.deepEqual(calls, ["system"]);
 
     // A section the model stores is described whether or not a beam references
     // it, and its stored dimensions pass through unchanged.
-    expect(await session.getGeometry()).toEqual({
+    assert.deepEqual(await session.getGeometry(), {
       nodes: [],
       elements: [],
       supports: [],
@@ -173,7 +184,7 @@ describe("SofistikSession", () => {
     });
     // Geometry is eight reads, the section keys, and one read per section.
     // Nothing else is asked of the database.
-    expect(calls).toEqual([
+    assert.deepEqual(calls, [
       "system",
       "nodes",
       "beams",
@@ -193,10 +204,10 @@ describe("SofistikSession", () => {
     ]);
 
     await session.dispose();
-    expect(calls.at(-1)).toBe("dispose");
+    assert.equal(calls.at(-1), "dispose");
   });
 
-  it("creates one library database from the resolved SOFiSTiK environment", async () => {
+  it("creates one library database from the resolved SOFiSTiK environment", async (testContext) => {
     const database = {
       read: async (name) =>
         name === "system"
@@ -214,9 +225,9 @@ describe("SofistikSession", () => {
               },
             },
       keys: async () => new Int32Array(0),
-      dispose: jasmine.createSpy("dispose"),
+      dispose: testContext.mock.fn(),
     };
-    const databaseFactory = jasmine.createSpy("databaseFactory").and.returnValue(database);
+    const databaseFactory = testContext.mock.fn(() => database);
     const resolved = {
       version: "2026",
       edition: "educational",
@@ -227,14 +238,21 @@ describe("SofistikSession", () => {
 
     await session.describe();
     await session.getGeometry();
-    expect(databaseFactory).toHaveBeenCalledTimes(1);
-    expect(databaseFactory).toHaveBeenCalledWith(path.resolve("main.cdb"), {
-      version: resolved.version,
-      edition: resolved.edition,
-      environmentRoot: resolved.environmentRoot,
-    });
+    assert.equal(databaseFactory.mock.callCount(), 1);
+    assert.ok(
+      databaseFactory.mock.calls.some((call) =>
+        isDeepStrictEqual(call.arguments, [
+          path.resolve("main.cdb"),
+          {
+            version: resolved.version,
+            edition: resolved.edition,
+            environmentRoot: resolved.environmentRoot,
+          },
+        ]),
+      ),
+    );
     await session.dispose();
-    expect(database.dispose).toHaveBeenCalled();
+    assert.ok(database.dispose.mock.callCount() > 0);
   });
 
   describe("result requests", () => {
@@ -260,16 +278,16 @@ describe("SofistikSession", () => {
     }
 
     function countReads(name, loadCaseId) {
-      return database.read.calls
-        .allArgs()
+      return database.read.mock.calls
+        .map((call) => call.arguments)
         .filter(([record, number]) => record === name && number === loadCaseId).length;
     }
 
-    beforeEach(async () => {
+    beforeEach(async (testContext) => {
       nodeReads = new Map();
       beamReads = new Map();
       database = {
-        read: jasmine.createSpy("read").and.callFake((name, loadCaseId) => {
+        read: testContext.mock.fn((name, loadCaseId) => {
           if (name === "system") {
             return { count: 1, columns: { iprob: Int32Array.of(0), iachs: Int32Array.of(-3) } };
           }
@@ -282,7 +300,7 @@ describe("SofistikSession", () => {
           }
           return name === "nodeResults" ? nodes(loadCaseId) : { count: 0, columns: {} };
         }),
-        dispose: jasmine.createSpy("dispose"),
+        dispose: testContext.mock.fn(),
       };
       session = new SofistikSession("main.cdb", {
         environment: { resolve: () => ({ version: "2026", edition: "educational" }) },
@@ -301,12 +319,12 @@ describe("SofistikSession", () => {
       nodeReads.set(1, nodeRead);
       beamReads.set(1, beamRead);
       const first = session.getResult({ loadCaseId: 1 });
-      expect(session.getResult({ loadCaseId: 1 })).toBe(first);
+      assert.equal(session.getResult({ loadCaseId: 1 }), first);
       await nodeRead.startedPromise;
-      expect(countReads("nodeResults", 1)).toBe(1);
+      assert.equal(countReads("nodeResults", 1), 1);
       nodeRead.resolve(nodes(1));
       await beamRead.startedPromise;
-      expect(session.getResult({ loadCaseId: 1 })).toBe(first);
+      assert.equal(session.getResult({ loadCaseId: 1 }), first);
       beamRead.resolve({
         count: 1,
         columns: {
@@ -322,14 +340,14 @@ describe("SofistikSession", () => {
         },
       });
       const result = await first;
-      expect(result.elements[0].id).toBe("beam-12");
-      expect(await session.getResult({ loadCaseId: 1 })).toBe(result);
-      expect(countReads("nodeResults", 1)).toBe(1);
-      expect(countReads("beamForces", 1)).toBe(1);
-      expect(session.pendingResults.size).toBe(0);
+      assert.equal(result.elements[0].id, "beam-12");
+      assert.equal(await session.getResult({ loadCaseId: 1 }), result);
+      assert.equal(countReads("nodeResults", 1), 1);
+      assert.equal(countReads("beamForces", 1), 1);
+      assert.ok(session.pendingResults.size === 0);
     });
 
-    it("shares the geometry snapshot across case masks and restores active groups in another case", async () => {
+    it("shares the geometry snapshot across case masks and restores active groups in another case", async (testContext) => {
       const geometry = {
         elements: [
           { id: "beam-110001", filterValues: { group: 11 } },
@@ -337,8 +355,13 @@ describe("SofistikSession", () => {
           { id: "coupling-12-13", filterValues: { group: 60 } },
         ],
       };
-      const geometryRead = spyOn(session, "readGeometry").and.resolveTo(geometry);
-      database.read.and.callFake(async (name, loadCaseId) => {
+      const geometryStub = geometry;
+      const geometryRead = testContext.mock.method(
+        session,
+        "readGeometry",
+        async () => geometryStub,
+      );
+      database.read.mock.mockImplementation(async (name, loadCaseId) => {
         if (name === "nodeResults") return nodes(loadCaseId);
         if (name === "loadCaseGroups")
           return {
@@ -353,28 +376,35 @@ describe("SofistikSession", () => {
       });
       // Requesting a result before geometry still produces a complete mask.
       const partial = await session.getResult({ loadCaseId: 4011 });
-      expect(partial.activeElementIds).toEqual(["beam-110001"]);
+      assert.deepEqual(partial.activeElementIds, ["beam-110001"]);
       const complete = await session.getResult({ loadCaseId: 302 });
-      expect(complete.activeElementIds).toEqual(geometry.elements.map(({ id }) => id));
-      expect(geometryRead).toHaveBeenCalledTimes(1);
-      expect((await session.getResult({ loadCaseId: 4011 })).activeElementIds).toEqual(
+      assert.deepEqual(
+        complete.activeElementIds,
+        geometry.elements.map(({ id }) => id),
+      );
+      assert.equal(geometryRead.mock.callCount(), 1);
+      assert.deepEqual(
+        (await session.getResult({ loadCaseId: 4011 })).activeElementIds,
         partial.activeElementIds,
       );
       const forceResult = await session.getResult({ loadCaseId: 4011, kind: "memberDiagram" });
-      expect(forceResult.activeElementIds).toEqual(partial.activeElementIds);
-      expect(forceResult.nodes).toBeUndefined();
-      expect(geometryRead).toHaveBeenCalledTimes(1);
+      assert.deepEqual(forceResult.activeElementIds, partial.activeElementIds);
+      assert.equal(forceResult.nodes, undefined);
+      assert.equal(geometryRead.mock.callCount(), 1);
     });
 
     it("reads beam forces without nodal results and separates kinds in the completed cache", async () => {
       const forces = await session.getResult({ loadCaseId: 1, kind: "memberDiagram" });
-      expect({ ...forces, components: forces.components.map(({ id }) => id) }).toEqual({
-        kind: "memberDiagram",
-        loadCaseId: 1,
-        components: MEMBER_COMPONENT_IDS,
-        elements: [],
-      });
-      expect(forces.components[0]).toEqual({
+      assert.deepEqual(
+        { ...forces, components: forces.components.map(({ id }) => id) },
+        {
+          kind: "memberDiagram",
+          loadCaseId: 1,
+          components: MEMBER_COMPONENT_IDS,
+          elements: [],
+        },
+      );
+      assert.deepEqual(forces.components[0], {
         id: "N",
         title: "N · Axial force",
         group: "Internal forces",
@@ -384,27 +414,30 @@ describe("SofistikSession", () => {
         plane: "z",
         directionSign: 1,
       });
-      expect(countReads("nodeResults", 1)).toBe(0);
-      expect(await session.getResult({ loadCaseId: 1, kind: "memberDiagram" })).toBe(forces);
+      assert.ok(countReads("nodeResults", 1) === 0);
+      assert.equal(await session.getResult({ loadCaseId: 1, kind: "memberDiagram" }), forces);
       const displacement = await session.getResult({ loadCaseId: 1, kind: "displacement" });
-      expect(displacement.kind).toBe("displacement");
-      expect(displacement.nodes.ids).toEqual([1]);
-      expect(countReads("nodeResults", 1)).toBe(1);
-      expect(countReads("beamForces", 1)).toBe(2);
-      expect((await session.getResult({ loadCaseId: 1, kind: "memberDiagram" })).kind).toBe(
+      assert.equal(displacement.kind, "displacement");
+      assert.deepEqual(displacement.nodes.ids, [1]);
+      assert.equal(countReads("nodeResults", 1), 1);
+      assert.equal(countReads("beamForces", 1), 2);
+      assert.equal(
+        (await session.getResult({ loadCaseId: 1, kind: "memberDiagram" })).kind,
         "memberDiagram",
       );
-      expect(countReads("beamForces", 1)).toBe(3);
+      assert.equal(countReads("beamForces", 1), 3);
     });
 
     it("reports a case without nodal or member deformations as unavailable", async () => {
       const read = deferredRead();
       nodeReads.set(7, read);
       read.resolve({ count: 0, columns: {} });
-      await expectAsync(
+      await assert.rejects(
         session.getResult({ loadCaseId: 7, kind: "displacement" }),
-      ).toBeRejectedWithError(/no displacement results/);
-      expect((await session.getResult({ loadCaseId: 7, kind: "memberDiagram" })).kind).toBe(
+        (error) => error instanceof Error && /no displacement results/.test(error.message),
+      );
+      assert.equal(
+        (await session.getResult({ loadCaseId: 7, kind: "memberDiagram" })).kind,
         "memberDiagram",
       );
     });
@@ -435,42 +468,46 @@ describe("SofistikSession", () => {
         },
       });
       const result = await session.getResult({ loadCaseId: 302, kind: "memberDiagram" });
-      expect({ ...result, components: result.components.map(({ id }) => id) }).toEqual({
-        kind: "memberDiagram",
-        loadCaseId: 302,
-        components: MEMBER_COMPONENT_IDS,
-        elements: [
-          {
-            id: "beam-12",
-            stations: [
-              {
-                x: 0,
-                values: [-5000, 0, 1000, 0, -2000, 0, ...Array(15).fill(null), 0, 0.4, 0.4],
-              },
-              {
-                x: 2,
-                values: [-5000, 0, 1000, 0, 0, 0, ...Array(15).fill(null), 0, -0, 0],
-              },
-            ],
-          },
-        ],
-      });
-      expect(countReads("nodeResults", 302)).toBe(0);
+      assert.deepEqual(
+        { ...result, components: result.components.map(({ id }) => id) },
+        {
+          kind: "memberDiagram",
+          loadCaseId: 302,
+          components: MEMBER_COMPONENT_IDS,
+          elements: [
+            {
+              id: "beam-12",
+              stations: [
+                {
+                  x: 0,
+                  values: [-5000, 0, 1000, 0, -2000, 0, ...Array(15).fill(null), 0, 0.4, 0.4],
+                },
+                {
+                  x: 2,
+                  values: [-5000, 0, 1000, 0, 0, 0, ...Array(15).fill(null), 0, -0, 0],
+                },
+              ],
+            },
+          ],
+        },
+      );
+      assert.ok(countReads("nodeResults", 302) === 0);
     });
 
     it("refuses influence coefficients for both displacement and member views", async () => {
-      database.read.and.callFake(async (name) =>
+      database.read.mock.mockImplementation(async (name) =>
         name === "loadCase"
           ? { count: 1, columns: { kind: Int32Array.of(3) } }
           : { count: 0, columns: {} },
       );
       for (const kind of ["displacement", "memberDiagram"]) {
-        await expectAsync(session.getResult({ loadCaseId: 8, kind })).toBeRejectedWithError(
-          /influence coefficients/,
+        await assert.rejects(
+          session.getResult({ loadCaseId: 8, kind }),
+          (error) => error instanceof Error && /influence coefficients/.test(error.message),
         );
       }
-      expect(countReads("nodeResults", 8)).toBe(0);
-      expect(countReads("beamForces", 8)).toBe(0);
+      assert.ok(countReads("nodeResults", 8) === 0);
+      assert.ok(countReads("beamForces", 8) === 0);
     });
 
     it("keeps overlapping kinds independent and caches the most recently requested kind", async () => {
@@ -480,17 +517,17 @@ describe("SofistikSession", () => {
       nodeReads.set(1, nodeRead);
       const displacement = session.getResult({ loadCaseId: 1 });
       const forces = session.getResult({ loadCaseId: 1, kind: "memberDiagram" });
-      expect(forces).not.toBe(displacement);
-      expect(session.getResult({ loadCaseId: 1, kind: "memberDiagram" })).toBe(forces);
+      assert.notEqual(forces, displacement);
+      assert.equal(session.getResult({ loadCaseId: 1, kind: "memberDiagram" }), forces);
       await Promise.all([beamRead.startedPromise, nodeRead.startedPromise]);
       beamRead.resolve({ count: 0, columns: {} });
       const latest = await forces;
       nodeRead.resolve(nodes(1));
       await displacement;
-      expect(session.lastResult).toBe(latest);
-      expect(session.pendingResults.size).toBe(0);
-      expect(countReads("nodeResults", 1)).toBe(1);
-      expect(await session.getResult({ loadCaseId: 1, kind: "memberDiagram" })).toBe(latest);
+      assert.equal(session.lastResult, latest);
+      assert.ok(session.pendingResults.size === 0);
+      assert.equal(countReads("nodeResults", 1), 1);
+      assert.equal(await session.getResult({ loadCaseId: 1, kind: "memberDiagram" }), latest);
     });
 
     it("distinguishes numeric and string case identifiers while pending and completed", async () => {
@@ -500,46 +537,54 @@ describe("SofistikSession", () => {
       beamReads.set("1", stringRead);
       const numeric = session.getResult({ loadCaseId: 1, kind: "memberDiagram" });
       const string = session.getResult({ loadCaseId: "1", kind: "memberDiagram" });
-      expect(numeric).not.toBe(string);
+      assert.notEqual(numeric, string);
       await Promise.all([numericRead.startedPromise, stringRead.startedPromise]);
       numericRead.resolve({ count: 0, columns: {} });
       stringRead.resolve({ count: 0, columns: {} });
-      expect((await numeric).loadCaseId).toBe(1);
+      assert.equal((await numeric).loadCaseId, 1);
       const latest = await string;
-      expect(latest.loadCaseId).toBe("1");
-      expect(await session.getResult({ loadCaseId: "1", kind: "memberDiagram" })).toBe(latest);
-      expect((await session.getResult({ loadCaseId: 1, kind: "memberDiagram" })).loadCaseId).toBe(
+      assert.equal(latest.loadCaseId, "1");
+      assert.equal(await session.getResult({ loadCaseId: "1", kind: "memberDiagram" }), latest);
+      assert.equal(
+        (await session.getResult({ loadCaseId: 1, kind: "memberDiagram" })).loadCaseId,
         1,
       );
-      expect(countReads("beamForces", 1)).toBe(2);
-      expect(countReads("beamForces", "1")).toBe(1);
+      assert.equal(countReads("beamForces", 1), 2);
+      assert.equal(countReads("beamForces", "1"), 1);
     });
 
     it("retries a failed force read and does not cache a force read after disposal", async () => {
       const failed = deferredRead();
       beamReads.set(1, failed);
       const first = session.getResult({ loadCaseId: 1, kind: "memberDiagram" });
-      const rejection = expectAsync(first).toBeRejectedWithError("CDB read failed");
+      const rejection = assert.rejects(
+        first,
+        (err) => err instanceof Error && err.message === "CDB read failed",
+      );
       await failed.startedPromise;
       failed.reject(new Error("CDB read failed"));
       await rejection;
-      expect(session.pendingResults.size).toBe(0);
+      assert.ok(session.pendingResults.size === 0);
       beamReads.delete(1);
-      expect((await session.getResult({ loadCaseId: 1, kind: "memberDiagram" })).kind).toBe(
+      assert.equal(
+        (await session.getResult({ loadCaseId: 1, kind: "memberDiagram" })).kind,
         "memberDiagram",
       );
-      expect(countReads("beamForces", 1)).toBe(2);
+      assert.equal(countReads("beamForces", 1), 2);
       const pending = deferredRead();
       beamReads.set(2, pending);
       const second = session.getResult({ loadCaseId: 2, kind: "memberDiagram" });
-      const closed = expectAsync(second).toBeRejectedWithError(/session is closed/);
+      const closed = assert.rejects(
+        second,
+        (err) => err instanceof Error && /session is closed/.test(err.message),
+      );
       await pending.startedPromise;
       await session.dispose();
       pending.resolve({ count: 0, columns: {} });
       await closed;
-      expect(session.lastResult).toBeNull();
-      expect(session.pendingResults.size).toBe(0);
-      expect(countReads("nodeResults", 2)).toBe(0);
+      assert.equal(session.lastResult, null);
+      assert.ok(session.pendingResults.size === 0);
+      assert.ok(countReads("nodeResults", 2) === 0);
     });
 
     it("keeps the latest requested case when an earlier read finishes last", async () => {
@@ -553,10 +598,10 @@ describe("SofistikSession", () => {
       later.resolve(nodes(2));
       const latest = await second;
       earlier.resolve(nodes(1));
-      expect((await first).loadCaseId).toBe(1);
-      expect(session.lastResult).toBe(latest);
-      expect(await session.getResult({ loadCaseId: 2 })).toBe(latest);
-      expect(countReads("nodeResults", 2)).toBe(1);
+      assert.equal((await first).loadCaseId, 1);
+      assert.equal(session.lastResult, latest);
+      assert.equal(await session.getResult({ loadCaseId: 2 }), latest);
+      assert.equal(countReads("nodeResults", 2), 1);
     });
 
     it("makes a repeated pending case the latest request without duplicating its read", async () => {
@@ -566,13 +611,13 @@ describe("SofistikSession", () => {
       nodeReads.set(2, later);
       const first = session.getResult({ loadCaseId: 1 });
       const second = session.getResult({ loadCaseId: 2 });
-      expect(session.getResult({ loadCaseId: 1 })).toBe(first);
+      assert.equal(session.getResult({ loadCaseId: 1 }), first);
       earlier.resolve(nodes(1));
       const latest = await first;
       later.resolve(nodes(2));
       await second;
-      expect(session.lastResult).toBe(latest);
-      expect(countReads("nodeResults", 1)).toBe(1);
+      assert.equal(session.lastResult, latest);
+      assert.equal(countReads("nodeResults", 1), 1);
     });
 
     it("respects a cached case selected again while another case is reading", async () => {
@@ -580,10 +625,10 @@ describe("SofistikSession", () => {
       const later = deferredRead();
       nodeReads.set(2, later);
       const second = session.getResult({ loadCaseId: 2 });
-      expect(await session.getResult({ loadCaseId: 1 })).toBe(cached);
+      assert.equal(await session.getResult({ loadCaseId: 1 }), cached);
       later.resolve(nodes(2));
       await second;
-      expect(session.lastResult).toBe(cached);
+      assert.equal(session.lastResult, cached);
     });
 
     for (const [name, reads] of [
@@ -596,19 +641,22 @@ describe("SofistikSession", () => {
         reads().set(2, failed);
         const first = session.getResult({ loadCaseId: 2 });
         const duplicate = session.getResult({ loadCaseId: 2 });
-        expect(duplicate).toBe(first);
-        const rejection = expectAsync(first).toBeRejectedWithError("CDB read failed");
+        assert.equal(duplicate, first);
+        const rejection = assert.rejects(
+          first,
+          (err) => err instanceof Error && err.message === "CDB read failed",
+        );
         await failed.startedPromise;
         failed.reject(new Error("CDB read failed"));
         await rejection;
-        expect(session.lastResult).toBe(cached);
-        expect(session.pendingResults.size).toBe(0);
+        assert.equal(session.lastResult, cached);
+        assert.ok(session.pendingResults.size === 0);
         reads().delete(2);
         const retried = await session.getResult({ loadCaseId: 2 });
-        expect(session.lastResult).toBe(retried);
-        expect(countReads(name, 2)).toBe(2);
+        assert.equal(session.lastResult, retried);
+        assert.equal(countReads(name, 2), 2);
         await session.getResult({ loadCaseId: 1 });
-        expect(countReads("nodeResults", 1)).toBe(2);
+        assert.equal(countReads("nodeResults", 1), 2);
       });
 
       it(`does not retain a ${name} read completed after disposal`, async () => {
@@ -616,23 +664,27 @@ describe("SofistikSession", () => {
         const pending = deferredRead();
         reads().set(2, pending);
         const result = session.getResult({ loadCaseId: 2 });
-        const rejection = expectAsync(result).toBeRejectedWithError(/session is closed/);
+        const rejection = assert.rejects(
+          result,
+          (err) => err instanceof Error && /session is closed/.test(err.message),
+        );
         await pending.startedPromise;
         await session.dispose();
         pending.resolve(name === "nodeResults" ? nodes(2) : { count: 0, columns: {} });
         await rejection;
-        expect(session.lastResult).toBeNull();
-        expect(session.pendingResults.size).toBe(0);
-        if (name === "nodeResults") expect(countReads("beamForces", 2)).toBe(0);
-        await expectAsync(session.getResult({ loadCaseId: 2 })).toBeRejectedWithError(
-          /session is closed/,
+        assert.equal(session.lastResult, null);
+        assert.ok(session.pendingResults.size === 0);
+        if (name === "nodeResults") assert.ok(countReads("beamForces", 2) === 0);
+        await assert.rejects(
+          session.getResult({ loadCaseId: 2 }),
+          (error) => error instanceof Error && /session is closed/.test(error.message),
         );
-        expect(database.dispose).toHaveBeenCalledTimes(1);
+        assert.equal(database.dispose.mock.callCount(), 1);
       });
     }
   });
 
-  it("shares a pending load-case index, retries a rejected read and caches only the successful index", async () => {
+  it("shares a pending load-case index, retries a rejected read and caches only the successful index", async (testContext) => {
     let rejectIndex, started;
     const pending = new Promise((resolve, reject) => {
       rejectIndex = reject;
@@ -642,21 +694,19 @@ describe("SofistikSession", () => {
     });
     let indexReads = 0;
     const database = {
-      read: jasmine
-        .createSpy("read")
-        .and.callFake((name) =>
-          name === "system"
-            ? { count: 1, columns: { iprob: Int32Array.of(0), iachs: Int32Array.of(-3) } }
-            : { count: 1, columns: { kind: Int32Array.of(0), rtex: ["Case 101"] } },
-        ),
-      keys: jasmine.createSpy("keys").and.callFake((name) => {
+      read: testContext.mock.fn((name) =>
+        name === "system"
+          ? { count: 1, columns: { iprob: Int32Array.of(0), iachs: Int32Array.of(-3) } }
+          : { count: 1, columns: { kind: Int32Array.of(0), rtex: ["Case 101"] } },
+      ),
+      keys: testContext.mock.fn((name) => {
         if (name === "loadCase" && ++indexReads === 1) {
           started();
           return pending;
         }
         return Int32Array.of(101);
       }),
-      dispose: jasmine.createSpy("dispose"),
+      dispose: testContext.mock.fn(),
     };
     const session = new SofistikSession("main.cdb", {
       database,
@@ -666,28 +716,32 @@ describe("SofistikSession", () => {
       await session.describe();
       const first = session.getLoadCases();
       const same = session.getLoadCases();
-      const rejected = expectAsync(Promise.all([first, same])).toBeRejectedWithError(
-        "temporary index failure",
+      const rejected = assert.rejects(
+        Promise.all([first, same]),
+        (err) => err instanceof Error && err.message === "temporary index failure",
       );
       await entered;
-      expect(indexReads).toBe(1);
+      assert.equal(indexReads, 1);
       rejectIndex(new Error("temporary index failure"));
       await rejected;
-      expect(session.loadCasesPromise).toBeNull();
+      assert.equal(session.loadCasesPromise, null);
       const retried = await session.getLoadCases();
-      expect(retried).toEqual([{ id: 101, title: "Case 101", kind: "linear", hasResults: true }]);
-      expect(await session.getLoadCases()).toBe(retried);
-      expect(indexReads).toBe(2);
-      expect(database.keys.calls.allArgs()).toEqual([
-        ["loadCase"],
-        ["loadCase"],
-        ["nodeResults"],
-        ["beamForces"],
-        ["beamForcesWithoutPlate"],
-        ["beamStresses"],
-        ["beamHingeReactions"],
-        ["beamStiffness"],
-      ]);
+      assert.deepEqual(retried, [{ id: 101, title: "Case 101", kind: "linear", hasResults: true }]);
+      assert.equal(await session.getLoadCases(), retried);
+      assert.equal(indexReads, 2);
+      assert.deepEqual(
+        database.keys.mock.calls.map((call) => call.arguments),
+        [
+          ["loadCase"],
+          ["loadCase"],
+          ["nodeResults"],
+          ["beamForces"],
+          ["beamForcesWithoutPlate"],
+          ["beamStresses"],
+          ["beamHingeReactions"],
+          ["beamStiffness"],
+        ],
+      );
     } finally {
       await session.dispose();
     }
@@ -713,20 +767,20 @@ describe("SofistikSourceProvider", () => {
       filePath: viewPath,
       viewDocument: { getData: () => ({ title: "Main" }) },
     });
-    expect(implicit instanceof Session).toBe(true);
-    expect(sessions[0]).toEqual({
+    assert.equal(implicit instanceof Session, true);
+    assert.deepEqual(sessions[0], {
       filePath: path.resolve("views", "main.cdb"),
       options: { title: "Main", environment, filePath: viewPath },
     });
 
     const explicit = provider.resolveSource({ source: "../data/model.cdb" }, viewPath);
-    expect(explicit).toBe(path.resolve("data", "model.cdb"));
-    expect(provider.resolveSource({ source: "model.inp" }, viewPath)).toBeNull();
+    assert.equal(explicit, path.resolve("data", "model.cdb"));
+    assert.equal(provider.resolveSource({ source: "model.inp" }, viewPath), null);
   });
 });
 
 describe("session disposal during description", () => {
-  it("does not complete description after its native session is disposed", async () => {
+  it("does not complete description after its native session is disposed", async (testContext) => {
     let resolveSystem, started;
     const entered = new Promise((resolve) => {
       started = resolve;
@@ -738,17 +792,20 @@ describe("session disposal during description", () => {
           resolveSystem = resolve;
         });
       },
-      dispose: jasmine.createSpy("dispose"),
+      dispose: testContext.mock.fn(),
     };
     const session = new SofistikSession("model.cdb", {
       database,
       environment: { resolve: () => ({ version: "2026", edition: "professional" }) },
     });
-    const describe = session.describe();
+    const description = session.describe();
     await entered;
     await session.dispose();
     resolveSystem({ count: 1, columns: { iprob: Int32Array.of(0), iachs: Int32Array.of(3) } });
-    await expectAsync(describe).toBeRejectedWithError(/session is closed/);
-    expect(session.described).toBe(false);
+    await assert.rejects(
+      description,
+      (error) => error instanceof Error && /session is closed/.test(error.message),
+    );
+    assert.equal(session.described, false);
   });
 });

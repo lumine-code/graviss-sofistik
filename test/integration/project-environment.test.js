@@ -1,3 +1,6 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { isDeepStrictEqual } = require("node:util");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -21,7 +24,7 @@ describe("Graviss SOFiSTiK adjacent file context", () => {
     fs.rmSync(temporaryRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
 
-  it("selects the owning view's adjacent definition for an external CDB and snapshots its native options", async () => {
+  it("selects the owning view's adjacent definition for an external CDB and snapshots its native options", async (t) => {
     const projectPath = path.join(temporaryRoot, "project");
     const viewDirectory = path.join(projectPath, "views");
     const externalPath = path.join(temporaryRoot, "external");
@@ -56,45 +59,52 @@ describe("Graviss SOFiSTiK adjacent file context", () => {
     lumine.project.setPaths([projectPath, externalPath]);
 
     const resolver = new SofistikContextResolver({ root: installationRoot });
-    const resolve = spyOn(resolver, "resolve").and.callThrough();
+    const resolve = t.mock.method(resolver, "resolve");
     mainModule.environment.resolver = resolver;
     session = mainModule.provideGravissSource().createSession({
       filePath: viewPath,
       viewDocument: { getData: () => document },
     });
-    expect(session.filePath).toBe(viewPath);
-    expect(session.databasePath).toBe(databasePath);
+    assert.equal(session.filePath, viewPath);
+    assert.equal(session.databasePath, databasePath);
     const selected = await session.resolveEnvironment();
-    expect(selected.version).toBe("2026");
-    expect(selected.edition).toBe("educational");
-    expect(resolve.calls.mostRecent().args[0].filePath).toBe(viewPath);
-    expect(resolve.calls.mostRecent().args[0].projectPath).toBeUndefined();
-    expect(resolve.calls.mostRecent().returnValue.language).toBe("de");
+    assert.equal(selected.version, "2026");
+    assert.equal(selected.edition, "educational");
+    assert.equal(resolve.mock.calls.at(-1).arguments[0].filePath, viewPath);
+    assert.equal(resolve.mock.calls.at(-1).arguments[0].projectPath, undefined);
+    assert.equal(resolve.mock.calls.at(-1).result.language, "de");
 
-    const database = { dispose: jasmine.createSpy("dispose") };
-    session.databaseFactory = jasmine.createSpy("databaseFactory").and.returnValue(database);
-    expect(await session.getDatabase()).toBe(database);
-    expect(session.databaseFactory).toHaveBeenCalledWith(databasePath, {
-      version: "2026",
-      edition: "educational",
-      environmentRoot: installationRoot,
-    });
+    const database = { dispose: t.mock.fn() };
+    session.databaseFactory = t.mock.fn(() => database);
+    assert.equal(await session.getDatabase(), database);
+    assert.ok(
+      session.databaseFactory.mock.calls.some((call) =>
+        isDeepStrictEqual(call.arguments, [
+          databasePath,
+          {
+            version: "2026",
+            edition: "educational",
+            environmentRoot: installationRoot,
+          },
+        ]),
+      ),
+    );
     fs.writeFileSync(definition, "SOF_VERSION = 2024\nSOF_EDITION = professional\n");
-    expect(await session.resolveEnvironment()).toBe(selected);
-    expect(await session.getDatabase()).toBe(database);
-    expect(resolve).toHaveBeenCalledTimes(1);
-    expect(session.databaseFactory).toHaveBeenCalledTimes(1);
+    assert.equal(await session.resolveEnvironment(), selected);
+    assert.equal(await session.getDatabase(), database);
+    assert.equal(resolve.mock.callCount(), 1);
+    assert.equal(session.databaseFactory.mock.callCount(), 1);
     const reopened = mainModule.provideGravissSource().createSession({
       filePath: viewPath,
       viewDocument: { getData: () => document },
     });
     try {
-      expect((await reopened.resolveEnvironment()).version).toBe("2024");
-      expect((await reopened.resolveEnvironment()).edition).toBe("professional");
+      assert.equal((await reopened.resolveEnvironment()).version, "2024");
+      assert.equal((await reopened.resolveEnvironment()).edition, "professional");
     } finally {
       await reopened.dispose();
     }
-    expect(mainModule.environment.resolve(databasePath).version).toBe("2024");
+    assert.equal(mainModule.environment.resolve(databasePath).version, "2024");
   });
 
   it("selects the newest installation when a nested view has only a parent definition", async () => {
@@ -120,7 +130,7 @@ describe("Graviss SOFiSTiK adjacent file context", () => {
       viewDocument: { getData: () => ({ title: "Nested Model" }) },
     });
     const selected = await session.resolveEnvironment();
-    expect(selected.version).toBe("2027");
-    expect(selected.edition).toBe("professional");
+    assert.equal(selected.version, "2027");
+    assert.equal(selected.edition, "professional");
   });
 });
