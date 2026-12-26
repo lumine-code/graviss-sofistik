@@ -1,6 +1,5 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const path = require("node:path");
 const { SofistikEnvironment } = require("../../lib/environment");
 
@@ -22,17 +21,11 @@ describe("SofistikEnvironment", () => {
       edition: "educational",
       environmentRoot: "root",
     });
-    assert.ok(
-      resolve.mock.calls.some((call) =>
-        isDeepStrictEqual(call.arguments, [
-          {
-            filePath: databasePath,
-            version: undefined,
-            edition: undefined,
-          },
-        ]),
-      ),
-    );
+    globalThis.assertCalledWith(resolve, {
+      filePath: databasePath,
+      version: undefined,
+      edition: undefined,
+    });
   });
 
   it("uses the requested database path without consulting workspace roots", (t) => {

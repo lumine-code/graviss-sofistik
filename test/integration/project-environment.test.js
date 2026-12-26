@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -77,18 +76,11 @@ describe("Graviss SOFiSTiK adjacent file context", () => {
     const database = { dispose: t.mock.fn() };
     session.databaseFactory = t.mock.fn(() => database);
     assert.equal(await session.getDatabase(), database);
-    assert.ok(
-      session.databaseFactory.mock.calls.some((call) =>
-        isDeepStrictEqual(call.arguments, [
-          databasePath,
-          {
-            version: "2026",
-            edition: "educational",
-            environmentRoot: installationRoot,
-          },
-        ]),
-      ),
-    );
+    globalThis.assertCalledWith(session.databaseFactory, databasePath, {
+      version: "2026",
+      edition: "educational",
+      environmentRoot: installationRoot,
+    });
     fs.writeFileSync(definition, "SOF_VERSION = 2024\nSOF_EDITION = professional\n");
     assert.equal(await session.resolveEnvironment(), selected);
     assert.equal(await session.getDatabase(), database);

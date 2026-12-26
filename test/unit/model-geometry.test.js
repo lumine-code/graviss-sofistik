@@ -187,7 +187,7 @@ describe("section shapes", () => {
     // in the middle of the plate are kept, corners like any other. Stored as
     // float32, so compared as float32.
     assert.ok(isCloseTo(shape.parts[0].points[3][0], 0.13, 6));
-    assert.ok(shape.parts[0].points[3][1] === 0);
+    assert.equal(shape.parts[0].points[3][1], 0);
   });
 
   it("reads an inner boundary as a hole of the area it lies inside", () => {

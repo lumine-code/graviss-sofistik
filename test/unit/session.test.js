@@ -344,7 +344,7 @@ describe("SofistikSession", () => {
       assert.equal(await session.getResult({ loadCaseId: 1 }), result);
       assert.equal(countReads("nodeResults", 1), 1);
       assert.equal(countReads("beamForces", 1), 1);
-      assert.ok(session.pendingResults.size === 0);
+      assert.equal(session.pendingResults.size, 0);
     });
 
     it("shares the geometry snapshot across case masks and restores active groups in another case", async (testContext) => {
@@ -414,7 +414,7 @@ describe("SofistikSession", () => {
         plane: "z",
         directionSign: 1,
       });
-      assert.ok(countReads("nodeResults", 1) === 0);
+      assert.equal(countReads("nodeResults", 1), 0);
       assert.equal(await session.getResult({ loadCaseId: 1, kind: "memberDiagram" }), forces);
       const displacement = await session.getResult({ loadCaseId: 1, kind: "displacement" });
       assert.equal(displacement.kind, "displacement");
@@ -491,7 +491,7 @@ describe("SofistikSession", () => {
           ],
         },
       );
-      assert.ok(countReads("nodeResults", 302) === 0);
+      assert.equal(countReads("nodeResults", 302), 0);
     });
 
     it("refuses influence coefficients for both displacement and member views", async () => {
@@ -506,8 +506,8 @@ describe("SofistikSession", () => {
           (error) => error instanceof Error && /influence coefficients/.test(error.message),
         );
       }
-      assert.ok(countReads("nodeResults", 8) === 0);
-      assert.ok(countReads("beamForces", 8) === 0);
+      assert.equal(countReads("nodeResults", 8), 0);
+      assert.equal(countReads("beamForces", 8), 0);
     });
 
     it("keeps overlapping kinds independent and caches the most recently requested kind", async () => {
@@ -525,7 +525,7 @@ describe("SofistikSession", () => {
       nodeRead.resolve(nodes(1));
       await displacement;
       assert.equal(session.lastResult, latest);
-      assert.ok(session.pendingResults.size === 0);
+      assert.equal(session.pendingResults.size, 0);
       assert.equal(countReads("nodeResults", 1), 1);
       assert.equal(await session.getResult({ loadCaseId: 1, kind: "memberDiagram" }), latest);
     });
@@ -564,7 +564,7 @@ describe("SofistikSession", () => {
       await failed.startedPromise;
       failed.reject(new Error("CDB read failed"));
       await rejection;
-      assert.ok(session.pendingResults.size === 0);
+      assert.equal(session.pendingResults.size, 0);
       beamReads.delete(1);
       assert.equal(
         (await session.getResult({ loadCaseId: 1, kind: "memberDiagram" })).kind,
@@ -583,8 +583,8 @@ describe("SofistikSession", () => {
       pending.resolve({ count: 0, columns: {} });
       await closed;
       assert.equal(session.lastResult, null);
-      assert.ok(session.pendingResults.size === 0);
-      assert.ok(countReads("nodeResults", 2) === 0);
+      assert.equal(session.pendingResults.size, 0);
+      assert.equal(countReads("nodeResults", 2), 0);
     });
 
     it("keeps the latest requested case when an earlier read finishes last", async () => {
@@ -650,7 +650,7 @@ describe("SofistikSession", () => {
         failed.reject(new Error("CDB read failed"));
         await rejection;
         assert.equal(session.lastResult, cached);
-        assert.ok(session.pendingResults.size === 0);
+        assert.equal(session.pendingResults.size, 0);
         reads().delete(2);
         const retried = await session.getResult({ loadCaseId: 2 });
         assert.equal(session.lastResult, retried);
@@ -673,8 +673,8 @@ describe("SofistikSession", () => {
         pending.resolve(name === "nodeResults" ? nodes(2) : { count: 0, columns: {} });
         await rejection;
         assert.equal(session.lastResult, null);
-        assert.ok(session.pendingResults.size === 0);
-        if (name === "nodeResults") assert.ok(countReads("beamForces", 2) === 0);
+        assert.equal(session.pendingResults.size, 0);
+        if (name === "nodeResults") assert.equal(countReads("beamForces", 2), 0);
         await assert.rejects(
           session.getResult({ loadCaseId: 2 }),
           (error) => error instanceof Error && /session is closed/.test(error.message),

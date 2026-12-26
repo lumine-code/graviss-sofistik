@@ -130,7 +130,7 @@ describe("graviss-sofistik package", () => {
         assert.equal(geometry.nodes.length, 6583);
         assert.equal(geometry.elements.filter(({ kind }) => kind === "beam").length, 1744);
         assert.equal(geometry.elements.filter(({ kind }) => kind === "shell").length, 6420);
-        assert.ok(geometry.supports.length === 0);
+        assert.equal(geometry.supports.length, 0);
         assert.equal(geometry.sections.length, 6);
         assert.equal(
           geometry.sections.every(({ shape }) => shape?.kind === "polygon"),
@@ -289,7 +289,7 @@ describe("graviss-sofistik package", () => {
       // A member bends between its ends, and the stations say how.
       const stations = result.elements.find(({ id }) => id === "beam-110001").stations;
       assert.equal(stations.length, 2);
-      assert.ok(stations[0].x === 0);
+      assert.equal(stations[0].x, 0);
       assert.ok(isCloseTo(stations[1].x, 0.085, 5));
       assert.equal(
         stations.every(
